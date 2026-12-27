@@ -46,9 +46,9 @@
       ctx.fillStyle = '#f60';
       ctx.fillRect(0, 0, 200, 40);
       ctx.fillStyle = '#069';
-      ctx.fillText('public_connect fingerprint', 4, 10);
+      ctx.fillText('sitedeck fingerprint', 4, 10);
       ctx.fillStyle = 'rgba(102,204,0,0.7)';
-      ctx.fillText('public_connect fingerprint', 8, 14);
+      ctx.fillText('sitedeck fingerprint', 8, 14);
       var data = c.toDataURL();
       var h = 0;
       for (var i = 0; i < data.length; i++) h = ((h << 5) - h + data.charCodeAt(i)) | 0;

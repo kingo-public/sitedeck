@@ -100,6 +100,32 @@ sudo systemctl enable --now sitedeck
 
 4. 访问 `https://your-domain.example/` 完成首次初始化。
 
+## Docker
+
+多架构镜像（`linux/amd64`、`linux/arm64`）由 **GitHub Actions** 自动构建并发布到 GitHub Container Registry：每次推送到 `main`、推送 `v*` 标签以及手动触发 `workflow_dispatch` 时构建，工作流见 [`.github/workflows/docker.yml`](.github/workflows/docker.yml)。**不需要在服务器上本地构建镜像。**
+
+```bash
+docker pull ghcr.io/kingo-public/sitedeck:latest
+
+docker run -d --name sitedeck --restart unless-stopped --init \
+  -p 127.0.0.1:3100:3100 \
+  -v sitedeck-data:/var/lib/sitedeck \
+  ghcr.io/kingo-public/sitedeck:latest
+```
+
+或使用 Docker Compose（直接拉取已发布镜像）：
+
+```bash
+docker compose up -d
+```
+
+- 容器监听 `3100`，示例绑定在 `127.0.0.1`，请在前面放自己的 HTTPS 反向代理（SSE 相关代理配置同样适用）
+- 数据与站点文件持久化在 `/var/lib/sitedeck` 卷中（`DATA_DIR=/var/lib/sitedeck/data`、`SITES_DIR=/var/lib/sitedeck/sites`）
+- 镜像内置 PHP CLI 与 curl / mbstring / gd / sqlite3 / mysql / xml / zip / intl / bcmath 扩展，并创建 `pc-php` 用户；容器内部以 root 运行，PHP 子进程会降权到 `pc-php`
+- 如需本地构建而不是拉取镜像：`docker build -t sitedeck .`，并取消 `docker-compose.yml` 中 `build: .` 的注释
+- GHCR 包默认私有：如需公开拉取，到 GitHub 的 Packages → sitedeck → Package settings → Change visibility → Public，或先执行 `docker login ghcr.io`
+- Fork 本项目时，把镜像名中的 `kingo-public` 换成自己的 GitHub 用户名/组织；工作流会发布到 `ghcr.io/<owner>/<repo>`
+
 ## 数据与备份
 
 运行时数据全部位于 `DATA_DIR`（默认 `./data`，权限 0600）：
@@ -157,6 +183,10 @@ sitedeck/
 ├── deploy/
 │   ├── nginx.example.conf
 │   └── sitedeck.service
+├── .github/workflows/docker.yml   # GitHub Actions：自动构建并发布 GHCR 镜像
+├── Dockerfile
+├── docker-compose.yml
+├── .dockerignore
 ├── package.json
 ├── .env.example
 ├── SECURITY.md

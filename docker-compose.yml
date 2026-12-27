@@ -1,0 +1,27 @@
+services:
+  sitedeck:
+    # Published by GitHub Actions to GitHub Container Registry (see .github/workflows/docker.yml).
+    image: ghcr.io/kingo-public/sitedeck:latest
+    # Uncomment to build locally instead of pulling the published image:
+    # build: .
+    container_name: sitedeck
+    restart: unless-stopped
+    init: true
+    ports:
+      # Bound to localhost; put your own HTTPS reverse proxy in front of it.
+      - "127.0.0.1:3100:3100"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3100
+      DATA_DIR: /var/lib/sitedeck/data
+      SITES_DIR: /var/lib/sitedeck/sites
+      REPORT_TZ: Asia/Shanghai
+    volumes:
+      - sitedeck-data:/var/lib/sitedeck
+    # Or bind-mount local directories instead of the named volume:
+    # volumes:
+    #   - ./data:/var/lib/sitedeck/data
+    #   - ./sites:/var/lib/sitedeck/sites
+
+volumes:
+  sitedeck-data:

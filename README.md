@@ -100,6 +100,32 @@ sudo systemctl enable --now sitedeck
 
 4. Visit `https://your-domain.example/` to complete first-run setup.
 
+## Docker
+
+A multi-arch image (`linux/amd64`, `linux/arm64`) is built and published to GitHub Container Registry by **GitHub Actions** on every push to `main`, on `v*` tags, and manually via `workflow_dispatch` — see [`.github/workflows/docker.yml`](.github/workflows/docker.yml). No local image build is required.
+
+```bash
+docker pull ghcr.io/kingo-public/sitedeck:latest
+
+docker run -d --name sitedeck --restart unless-stopped --init \
+  -p 127.0.0.1:3100:3100 \
+  -v sitedeck-data:/var/lib/sitedeck \
+  ghcr.io/kingo-public/sitedeck:latest
+```
+
+Or with Docker Compose (pulls the published image):
+
+```bash
+docker compose up -d
+```
+
+- The container listens on `3100`; the examples bind it to `127.0.0.1` — put your own HTTPS reverse proxy in front (the same SSE proxy settings apply).
+- Data and hosted sites are persisted in the `/var/lib/sitedeck` volume (`DATA_DIR=/var/lib/sitedeck/data`, `SITES_DIR=/var/lib/sitedeck/sites`).
+- The image includes PHP CLI with curl / mbstring / gd / sqlite3 / mysql / xml / zip / intl / bcmath and creates the `pc-php` user. The container runs as root internally so PHP child processes drop privileges to `pc-php`.
+- To build locally instead of pulling: `docker build -t sitedeck .` and uncomment `build: .` in `docker-compose.yml`.
+- GHCR packages are private by default: for a public image, open the package settings on GitHub (Packages → sitedeck → Package settings → Change visibility → Public), or run `docker login ghcr.io` before pulling.
+- For forks, replace `kingo-public` in the image name with your own GitHub owner; the workflow publishes to `ghcr.io/<owner>/<repo>`.
+
 ## Data & Backups
 
 All runtime data lives in `DATA_DIR` (default `./data`, files `0600`):
@@ -157,6 +183,10 @@ sitedeck/
 ├── deploy/
 │   ├── nginx.example.conf
 │   └── sitedeck.service
+├── .github/workflows/docker.yml   # GitHub Actions: build & publish GHCR image
+├── Dockerfile
+├── docker-compose.yml
+├── .dockerignore
 ├── package.json
 ├── .env.example
 ├── SECURITY.md

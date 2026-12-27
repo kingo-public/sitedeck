@@ -101,9 +101,9 @@ function sendNotFoundPage(res) {
 function sendErrorPage(res, status, title, message) {
   return sendHtml(res, status, `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${escapeHtml(title)} · public_connect</title><link rel="stylesheet" href="/_pc/assets/app.css"></head>
+<title>${escapeHtml(title)} · SiteDeck</title><link rel="stylesheet" href="/_pc/assets/app.css"></head>
 <body><div class="shell">
-<header class="masthead"><a class="brand" href="/">public_connect</a><span class="masthead__meta">${status}</span></header>
+<header class="masthead"><a class="brand" href="/">SiteDeck</a><span class="masthead__meta">${status}</span></header>
 <main class="notfound"><p class="eyebrow">Error / ${status}</p><h1 class="display">${escapeHtml(title)}</h1>
 <p class="lead">${escapeHtml(message)}</p><a class="btn btn--ghost" href="/">返回首页</a></main>
 </div></body></html>`);
@@ -955,9 +955,9 @@ function serveStaticTarget(res, target, siteRoot, site) {
 function renderNoSitePage(res) {
   return sendHtml(res, 200, `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>站点准备中 · public_connect</title><link rel="stylesheet" href="/_pc/assets/app.css"></head>
+<title>站点准备中 · SiteDeck</title><link rel="stylesheet" href="/_pc/assets/app.css"></head>
 <body><div class="shell">
-<header class="masthead"><a class="brand" href="/">public_connect</a><span class="masthead__meta">暂无站点</span></header>
+<header class="masthead"><a class="brand" href="/">SiteDeck</a><span class="masthead__meta">暂无站点</span></header>
 <main class="notfound"><p class="eyebrow">Empty / 暂无站点</p><h1 class="display">站点还在准备中</h1>
 <p class="lead">管理员还没有发布页面，请稍后再来。</p></main>
 </div></body></html>`);
@@ -2215,7 +2215,7 @@ async function handle(req, res) {
   if (method === 'GET' && pathname === '/health') {
     return sendJson(res, 200, {
       status: 'ok',
-      service: 'public-connect',
+      service: 'sitedeck',
       configured: store.hasAdmin(),
       sites: store.listSites().length,
       php: phpRuntime.getRuntimeInfo(),
@@ -2301,7 +2301,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`public_connect listening on http://${HOST}:${PORT}`);
+  console.log(`SiteDeck listening on http://${HOST}:${PORT}`);
   console.log(`php runtime: ${phpRuntime.isAvailable() ? 'PHP ' + phpRuntime.getVersion() : 'unavailable'}`);
 });
 

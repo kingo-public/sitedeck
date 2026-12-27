@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>日志 · public_connect</title>
+  <title>日志 · SiteDeck</title>
   <link rel="stylesheet" href="/_pc/assets/app.css">
 </head>
 <body data-admin-base="{{ADMIN_BASE}}" data-admin-user="{{ADMIN_USER}}">
@@ -333,7 +333,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `public_connect-logs-${new Date().toISOString().slice(0, 10)}.json`;
+        a.download = `sitedeck-logs-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
         URL.revokeObjectURL(url);
       } catch (ex) {

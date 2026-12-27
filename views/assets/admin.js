@@ -401,7 +401,7 @@
       if (item.key && path === baseClean + item.key) activeKey = item.key;
     });
 
-    var html = '<a class="brand" href="/">public_connect</a>'
+    var html = '<a class="brand" href="/">SiteDeck</a>'
       + '<nav class="nav" aria-label="后台导航"><p class="nav__label">后台</p>';
     NAV.forEach(function (item) {
       html += '<a href="' + escapeHtml(baseClean + item.key) + '"'
