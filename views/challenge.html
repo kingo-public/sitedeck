@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>访问验证 · public_connect</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <a class="brand" href="/">public_connect</a>
+      <span class="masthead__meta">人机验证</span>
+    </header>
+
+    <main class="auth">
+      <section class="auth__intro">
+        <p class="eyebrow">Human check / 访问验证</p>
+        <h1 class="display">稍等一下，<br>先确认你是人</h1>
+        <p class="lead">这个页面启用了人机验证。浏览器会自动完成一段简短的计算，然后继续访问。</p>
+        <p class="url-preview">页面&nbsp;&nbsp;<b>{{TITLE}}</b></p>
+      </section>
+
+      <section class="auth__panel">
+        <p class="hint" id="status" role="status">正在准备验证…</p>
+        <div class="challenge-bar" aria-hidden="true"><span id="bar"></span></div>
+        <p id="error" class="alert" role="alert" hidden></p>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const SLUG = '{{SLUG}}';
+    const CHALLENGE = '{{CHALLENGE}}';
+    const DIFFICULTY = {{DIFFICULTY}};
+
+    /* compact synchronous SHA-256 (hex output, ASCII input, reusable buffers) */
+    const SHA_K = new Uint32Array([
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ]);
+    const SHA_W = new Uint32Array(64);
+    const SHA_H = new Uint32Array(8);
+    const SHA_BUF = new Uint8Array(256);
+
+    function sha256(ascii) {
+      const len = ascii.length;
+      if (len > 200) return '';
+      let n = 0;
+      for (let i = 0; i < len; i++) SHA_BUF[n++] = ascii.charCodeAt(i) & 0xff;
+      SHA_BUF[n++] = 0x80;
+      const bitLen = len * 8;
+      while (n % 64 !== 56) SHA_BUF[n++] = 0;
+      SHA_BUF[n++] = 0; SHA_BUF[n++] = 0; SHA_BUF[n++] = 0; SHA_BUF[n++] = 0;
+      SHA_BUF[n++] = (bitLen >>> 24) & 0xff;
+      SHA_BUF[n++] = (bitLen >>> 16) & 0xff;
+      SHA_BUF[n++] = (bitLen >>> 8) & 0xff;
+      SHA_BUF[n++] = bitLen & 0xff;
+
+      SHA_H[0] = 0x6a09e667; SHA_H[1] = 0xbb67ae85; SHA_H[2] = 0x3c6ef372; SHA_H[3] = 0xa54ff53a;
+      SHA_H[4] = 0x510e527f; SHA_H[5] = 0x9b05688c; SHA_H[6] = 0x1f83d9ab; SHA_H[7] = 0x5be0cd19;
+
+      for (let off = 0; off < n; off += 64) {
+        for (let i = 0; i < 16; i++) {
+          SHA_W[i] = ((SHA_BUF[off + i * 4] << 24) | (SHA_BUF[off + i * 4 + 1] << 16)
+            | (SHA_BUF[off + i * 4 + 2] << 8) | SHA_BUF[off + i * 4 + 3]) >>> 0;
+        }
+        for (let i = 16; i < 64; i++) {
+          const x = SHA_W[i - 15], y = SHA_W[i - 2];
+          const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+          const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+          SHA_W[i] = (SHA_W[i - 16] + s0 + SHA_W[i - 7] + s1) >>> 0;
+        }
+        let a = SHA_H[0], b = SHA_H[1], c = SHA_H[2], d = SHA_H[3];
+        let e = SHA_H[4], f = SHA_H[5], g = SHA_H[6], h = SHA_H[7];
+        for (let i = 0; i < 64; i++) {
+          const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+          const ch = (e & f) ^ ((~e) & g);
+          const t1 = (h + S1 + ch + SHA_K[i] + SHA_W[i]) >>> 0;
+          const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const t2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + t1) >>> 0;
+          d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+        }
+        SHA_H[0] = (SHA_H[0] + a) >>> 0; SHA_H[1] = (SHA_H[1] + b) >>> 0;
+        SHA_H[2] = (SHA_H[2] + c) >>> 0; SHA_H[3] = (SHA_H[3] + d) >>> 0;
+        SHA_H[4] = (SHA_H[4] + e) >>> 0; SHA_H[5] = (SHA_H[5] + f) >>> 0;
+        SHA_H[6] = (SHA_H[6] + g) >>> 0; SHA_H[7] = (SHA_H[7] + h) >>> 0;
+      }
+      let out = '';
+      for (let i = 0; i < 8; i++) out += ('00000000' + SHA_H[i].toString(16)).slice(-8);
+      return out;
+    }
+
+    async function solve() {
+      const status = document.getElementById('status');
+      const bar = document.getElementById('bar');
+      const prefix = '0'.repeat(DIFFICULTY);
+      let nonce = 0;
+
+      while (true) {
+        const hash = sha256(CHALLENGE + ':' + nonce);
+        if (hash.startsWith(prefix)) {
+          status.textContent = '验证通过，正在进入页面…';
+          const res = await fetch('/_pc/api/challenge/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ site: SLUG, challenge: CHALLENGE, nonce: String(nonce) }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.message || '验证失败，请刷新重试');
+          location.reload();
+          return;
+        }
+        nonce += 1;
+        if (nonce % 4000 === 0) {
+          bar.style.width = Math.min(95, (nonce / 120000) * 100) + '%';
+          status.textContent = '正在验证…（' + nonce + ' 次计算）';
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+    }
+
+    solve().catch((err) => {
+      const el = document.getElementById('error');
+      el.textContent = err.message || '验证失败，请刷新重试';
+      el.hidden = false;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>概览 · public_connect</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body data-admin-base="{{ADMIN_BASE}}" data-admin-user="{{ADMIN_USER}}">
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <header class="page-head">
+        <div>
+          <h1>概览</h1>
+          <p>站点运行状态、在线用户与最近动态。</p>
+        </div>
+      </header>
+
+      <section class="section" aria-labelledby="status-title">
+        <div class="section__head">
+          <h2 class="section__title" id="status-title">01 — 站点状态</h2>
+          <span id="php-badge" class="badge">PHP</span>
+        </div>
+        <div class="stats">
+          <div class="stat">
+            <span class="stat__label">站点</span>
+            <strong class="stat__value" id="stat-sites">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">版本</span>
+            <strong class="stat__value" id="stat-versions">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">在线用户</span>
+            <strong class="stat__value" id="stat-online">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">活跃广播</span>
+            <strong class="stat__value" id="stat-broadcasts">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">总访问</span>
+            <strong class="stat__value" id="stat-views">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">占用空间</span>
+            <strong class="stat__value" id="stat-storage">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="online-title">
+        <div class="section__head">
+          <h2 class="section__title" id="online-title">02 — 在线用户</h2>
+          <a class="section__link" href="{{ADMIN_BASE}}/broadcast">发广播 →</a>
+        </div>
+        <div class="panel" id="online-preview">
+          <p class="hint">正在加载…</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="activity-title">
+        <div class="section__head">
+          <h2 class="section__title" id="activity-title">03 — 最近动态</h2>
+          <a class="section__link" href="{{ADMIN_BASE}}/logs">全部日志 →</a>
+        </div>
+        <div class="panel">
+          <ul id="activity" class="activity"></ul>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="trend-title">
+        <div class="section__head">
+          <h2 class="section__title" id="trend-title">04 — 近 7 天访问趋势</h2>
+          <a class="section__link" href="{{ADMIN_BASE}}/reports">完整报表 →</a>
+        </div>
+        <div class="panel">
+          <div class="chart-legend">
+            <span class="legend__item"><i class="legend__swatch legend__swatch--bar"></i>页面浏览</span>
+            <span class="legend__item"><i class="legend__swatch legend__swatch--line"></i>独立访客</span>
+          </div>
+          <div id="dash-trend" class="chart-wrap"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/_pc/assets/admin.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    const ACTIVITY_LABELS = {
+      'site.create': '发布站点',
+      'site.delete': '删除站点',
+      'site.settings': '修改站点设置',
+      'version.create': '发布新版本',
+      'version.activate': '切换版本',
+      'version.delete': '删除版本',
+      'settings.update': '更新首页设置',
+      'account.password': '修改密码',
+      'broadcast.create': '发布广播',
+      'broadcast.update': '更新广播',
+      'broadcast.delete': '删除广播',
+      'firewall.update': '更新防火墙',
+      'site.refresh': '强制刷新',
+      'site.files': '文件变更',
+      'ops.update': '更新运维设置',
+    };
+
+    function renderActivity(items) {
+      const box = $('activity');
+      box.textContent = '';
+      if (!items || items.length === 0) {
+        const empty = document.createElement('li');
+        empty.className = 'activity__empty';
+        empty.textContent = '还没有操作记录。';
+        box.append(empty);
+        return;
+      }
+      for (const item of items) {
+        const li = document.createElement('li');
+        li.className = 'activity__item';
+
+        const time = document.createElement('time');
+        time.className = 'activity__time';
+        time.textContent = PC.fmtTime(item.at);
+
+        const body = document.createElement('div');
+        body.className = 'activity__body';
+
+        const action = document.createElement('span');
+        action.className = 'activity__action';
+        action.textContent = ACTIVITY_LABELS[item.action] || item.action;
+
+        const detail = document.createElement('span');
+        detail.className = 'activity__detail';
+        detail.textContent = (item.slug ? `/${item.slug} · ` : '') + (item.detail || '');
+
+        body.append(action, detail);
+        li.append(time, body);
+        box.append(li);
+      }
+    }
+
+    function fpSummary(fp) {
+      if (!fp) return '—';
+      return [fp.timezone, fp.screen, fp.cores ? fp.cores + ' 核' : '', fp.canvas ? 'canvas ' + fp.canvas : '']
+        .filter(Boolean).join(' · ') || '—';
+    }
+
+    function renderOnline(visitors) {
+      const box = $('online-preview');
+      box.textContent = '';
+      if (!visitors || visitors.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'hint';
+        p.style.margin = '0';
+        p.textContent = '当前没有在线访客。访客打开托管页面后会出现在这里。';
+        box.append(p);
+        return;
+      }
+      const list = document.createElement('ul');
+      list.className = 'mini-list';
+      for (const v of visitors.slice(0, 6)) {
+        const li = document.createElement('li');
+        li.className = 'mini-list__item';
+
+        const main = document.createElement('div');
+        main.className = 'mini-list__main';
+        const title = document.createElement('div');
+        title.className = 'mini-list__title';
+        title.textContent = `/${v.site} · ${v.path || '/'}`;
+        const meta = document.createElement('div');
+        meta.className = 'mini-list__meta';
+        meta.textContent = `${v.ip} · ${v.browser ? v.browser.browser + ' / ' + v.browser.os : ''} · ${fpSummary(v.fp)}`;
+        main.append(title, meta);
+
+        const time = document.createElement('span');
+        time.className = 'mini-list__time';
+        time.textContent = PC.fmtAgo(v.lastSeen);
+
+        li.append(main, time);
+        list.append(li);
+      }
+      box.append(list);
+    }
+
+    async function loadOverview() {
+      const data = await PC.api('/api/overview');
+      $('stat-sites').textContent = String(data.stats.sites);
+      $('stat-versions').textContent = String(data.stats.versions);
+      $('stat-online').textContent = String(data.stats.online ?? 0);
+      $('stat-broadcasts').textContent = String(data.stats.broadcasts ?? 0);
+      $('stat-views').textContent = String(data.stats.views);
+      $('stat-storage').textContent = PC.fmtSize(data.stats.storage);
+
+      const phpBadge = $('php-badge');
+      phpBadge.textContent = data.php.available ? `PHP ${data.php.version}` : 'PHP 不可用';
+      phpBadge.className = 'badge ' + (data.php.available ? 'badge--php' : 'badge--muted');
+
+      renderActivity(data.activity || []);
+    }
+
+    async function loadOnline() {
+      const data = await PC.api('/api/online');
+      $('stat-online').textContent = String(data.online);
+      renderOnline(data.visitors || []);
+    }
+
+    async function loadTrend() {
+      const data = await PC.api('/api/reports?days=7');
+      PC.renderTrendChart($('dash-trend'), data.trend, { label: '近 7 天访问趋势' });
+    }
+
+    function refresh() {
+      Promise.all([loadOverview(), loadOnline(), loadTrend()]).catch((ex) => {
+        const box = $('online-preview');
+        box.textContent = '';
+        const p = document.createElement('p');
+        p.className = 'hint';
+        p.style.margin = '0';
+        p.textContent = '加载失败：' + ex.message;
+        box.append(p);
+      });
+    }
+
+    refresh();
+    setInterval(() => { loadOnline().catch(() => {}); }, 8000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>日志 · public_connect</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body data-admin-base="{{ADMIN_BASE}}" data-admin-user="{{ADMIN_USER}}">
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <header class="page-head">
+        <div>
+          <h1>日志</h1>
+          <p>访问日志包含 IP、浏览器、浏览器指纹与访客标识；操作日志记录后台的每一次改动。</p>
+        </div>
+      </header>
+
+      <section class="section" aria-labelledby="logs-title">
+        <div class="section__head">
+          <h2 class="section__title" id="logs-title">01 — 日志</h2>
+          <span id="log-count" class="section__count"></span>
+        </div>
+
+        <div class="panel toolbar-panel">
+          <div class="toolbar">
+            <div class="field">
+              <label for="log-type">日志类型</label>
+              <select class="input" id="log-type">
+                <option value="access">访问日志</option>
+                <option value="activity">操作日志</option>
+              </select>
+            </div>
+            <div class="field toolbar__grow" id="q-filter-field">
+              <label for="log-q">搜索</label>
+              <input class="input" id="log-q" placeholder="IP / 路径 / UA / 访客 ID">
+            </div>
+            <button class="btn" type="button" id="log-refresh">刷新</button>
+            <button class="btn btn--ghost" type="button" id="log-export">导出 JSON</button>
+          </div>
+        </div>
+
+        <div id="access-wrap" class="table-wrap">
+          <div class="empty">正在加载…</div>
+        </div>
+        <div id="activity-wrap" class="table-wrap" hidden></div>
+        <div class="load-more">
+          <button class="btn btn--ghost" type="button" id="load-more" hidden>加载更多</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="detail-dialog" class="dialog" aria-labelledby="detail-title">
+    <form method="dialog" class="dialog__head">
+      <h2 id="detail-title">访问详情</h2>
+      <button class="icon-btn" type="submit" value="cancel" aria-label="关闭">×</button>
+    </form>
+    <div class="dialog__body">
+      <pre id="detail-body" class="code-block"></pre>
+    </div>
+  </dialog>
+
+  <script src="/_pc/assets/admin.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    const ACTIVITY_LABELS = {
+      'site.create': '发布站点',
+      'site.delete': '删除站点',
+      'site.settings': '修改站点设置',
+      'version.create': '发布新版本',
+      'version.activate': '切换版本',
+      'version.delete': '删除版本',
+      'settings.update': '更新首页设置',
+      'account.password': '修改密码',
+      'broadcast.create': '发布广播',
+      'broadcast.update': '更新广播',
+      'broadcast.delete': '删除广播',
+      'firewall.update': '更新防火墙',
+      'site.refresh': '强制刷新',
+      'site.files': '文件变更',
+      'ops.update': '更新运维设置',
+    };
+
+    let sites = [];
+    let type = 'access';
+    let offset = 0;
+    const limit = 100;
+    let logs = [];
+    let total = 0;
+    let activity = [];
+
+    function fpSummary(fp) {
+      if (!fp) return '—';
+      return [fp.timezone, fp.screen, fp.cores ? fp.cores + ' 核' : '', fp.canvas ? 'canvas ' + fp.canvas : '']
+        .filter(Boolean).join(' · ') || '—';
+    }
+
+    function renderAccess(reset) {
+      const box = $('access-wrap');
+      if (reset) box.textContent = '';
+
+      if (logs.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = '还没有访问记录。';
+        box.append(empty);
+        return;
+      }
+
+      let table = box.querySelector('table');
+      let tbody;
+      if (!table) {
+        box.textContent = '';
+        table = document.createElement('table');
+        table.className = 'table';
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        for (const label of ['时间', '请求', '状态', 'IP', '浏览器', '指纹', '']) {
+          const th = document.createElement('th');
+          th.scope = 'col';
+          th.textContent = label;
+          headRow.append(th);
+        }
+        thead.append(headRow);
+        tbody = document.createElement('tbody');
+        table.append(thead, tbody);
+        box.append(table);
+      } else {
+        tbody = table.querySelector('tbody');
+      }
+
+      const start = tbody.children.length;
+      for (let i = start; i < logs.length; i++) {
+        const l = logs[i];
+        const tr = document.createElement('tr');
+
+        const tdTime = document.createElement('td');
+        tdTime.className = 'cell-mono';
+        tdTime.dataset.label = '时间';
+        tdTime.textContent = PC.fmtTime(l.at);
+
+        const tdReq = document.createElement('td');
+        tdReq.className = 'cell-mono';
+        tdReq.dataset.label = '请求';
+        tdReq.textContent = `${l.method} ${l.path}`;
+        tdReq.title = `${l.method} ${l.path}`;
+
+        const tdStatus = document.createElement('td');
+        tdStatus.className = 'cell-mono';
+        tdStatus.dataset.label = '状态';
+        tdStatus.textContent = String(l.status) + (l.blocked ? ` · ${l.blocked}` : '');
+
+        const tdIp = document.createElement('td');
+        tdIp.className = 'cell-mono';
+        tdIp.dataset.label = 'IP';
+        tdIp.textContent = l.ip;
+
+        const tdBrowser = document.createElement('td');
+        tdBrowser.className = 'cell-mono';
+        tdBrowser.dataset.label = '浏览器';
+        tdBrowser.textContent = l.browser ? `${l.browser.browser} / ${l.browser.os}` : '—';
+
+        const tdFp = document.createElement('td');
+        tdFp.className = 'cell-mono';
+        tdFp.dataset.label = '指纹';
+        tdFp.textContent = fpSummary(l.fp);
+        tdFp.title = l.fp ? JSON.stringify(l.fp) : '';
+
+        const tdDetail = document.createElement('td');
+        tdDetail.dataset.label = '详情';
+        const detailBtn = document.createElement('button');
+        detailBtn.className = 'btn btn--ghost btn--sm';
+        detailBtn.type = 'button';
+        detailBtn.textContent = '详情';
+        detailBtn.addEventListener('click', () => showDetail(l));
+        tdDetail.append(detailBtn);
+
+        tr.append(tdTime, tdReq, tdStatus, tdIp, tdBrowser, tdFp, tdDetail);
+        tbody.append(tr);
+      }
+    }
+
+    function showDetail(l) {
+      const data = {
+        时间: l.at,
+        站点: l.site,
+        方法: l.method,
+        路径: l.path,
+        状态码: l.status,
+        拦截原因: l.blocked || null,
+        IP: l.ip,
+        浏览器: l.browser ? `${l.browser.browser} / ${l.browser.os}` : null,
+        UserAgent: l.ua || null,
+        Referer: l.referer || null,
+        语言: l.lang || null,
+        地区: l.country || null,
+        访客ID: l.vid || null,
+        浏览器指纹: l.fp || null,
+      };
+      $('detail-body').textContent = JSON.stringify(data, null, 2);
+      PC.openDialog($('detail-dialog'));
+    }
+
+    async function loadAccess(reset) {
+      if (reset) offset = 0;
+      const params = new URLSearchParams();
+      params.set('limit', String(limit));
+      params.set('offset', String(offset));
+      const q = $('log-q').value.trim();
+      if (q) params.set('q', q);
+
+      const data = await PC.api('/api/logs?' + params.toString());
+      total = data.total;
+      if (reset) {
+        logs = data.logs || [];
+        $('access-wrap').textContent = '';
+        renderAccess(true);
+      } else {
+        logs = logs.concat(data.logs || []);
+        renderAccess(false);
+      }
+      offset = logs.length;
+      $('log-count').textContent = `${total} 条访问日志`;
+      $('load-more').hidden = logs.length >= total;
+    }
+
+    function renderActivity() {
+      const box = $('activity-wrap');
+      box.textContent = '';
+      if (activity.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = '还没有操作记录。';
+        box.append(empty);
+        return;
+      }
+      const table = document.createElement('table');
+      table.className = 'table';
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      for (const label of ['时间', '操作', '站点', '详情']) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        th.textContent = label;
+        headRow.append(th);
+      }
+      thead.append(headRow);
+      const tbody = document.createElement('tbody');
+      for (const a of activity) {
+        const tr = document.createElement('tr');
+
+        const tdTime = document.createElement('td');
+        tdTime.className = 'cell-mono';
+        tdTime.dataset.label = '时间';
+        tdTime.textContent = PC.fmtTime(a.at);
+
+        const tdAction = document.createElement('td');
+        tdAction.className = 'cell-title';
+        tdAction.dataset.label = '操作';
+        tdAction.textContent = ACTIVITY_LABELS[a.action] || a.action;
+
+        const tdSite = document.createElement('td');
+        tdSite.className = 'cell-mono';
+        tdSite.dataset.label = '站点';
+        tdSite.textContent = a.slug ? '/' + a.slug : '—';
+
+        const tdDetail = document.createElement('td');
+        tdDetail.dataset.label = '详情';
+        tdDetail.textContent = a.detail || '';
+
+        tr.append(tdTime, tdAction, tdSite, tdDetail);
+        tbody.append(tr);
+      }
+      table.append(thead, tbody);
+      box.append(table);
+    }
+
+    async function loadActivity() {
+      const data = await PC.api('/api/activity?limit=150');
+      activity = data.activity || [];
+      renderActivity();
+      $('log-count').textContent = `${activity.length} 条操作日志`;
+      $('load-more').hidden = true;
+    }
+
+    function switchType() {
+      type = $('log-type').value;
+      const isAccess = type === 'access';
+      $('access-wrap').hidden = !isAccess;
+      $('activity-wrap').hidden = isAccess;
+      $('q-filter-field').hidden = !isAccess;
+      $('load-more').hidden = true;
+      if (isAccess) {
+        loadAccess(true).catch(showLoadError);
+      } else {
+        loadActivity().catch(showLoadError);
+      }
+    }
+
+    function showLoadError(ex) {
+      const box = type === 'access' ? $('access-wrap') : $('activity-wrap');
+      box.textContent = '';
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '加载失败：' + ex.message;
+      box.append(empty);
+    }
+
+    $('log-type').addEventListener('change', switchType);
+    $('log-refresh').addEventListener('click', () => switchType());
+
+    $('load-more').addEventListener('click', async () => {
+      try {
+        await loadAccess(false);
+      } catch (ex) {
+        alert(ex.message);
+      }
+    });
+
+    $('log-export').addEventListener('click', async () => {
+      try {
+        const params = new URLSearchParams();
+        params.set('limit', '500');
+        params.set('offset', '0');
+        const q = $('log-q').value.trim();
+        if (q) params.set('q', q);
+        const data = await PC.api('/api/logs?' + params.toString());
+        const blob = new Blob([JSON.stringify(data.logs || [], null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `public_connect-logs-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (ex) {
+        alert(ex.message);
+      }
+    });
+
+    loadAccess(true).catch(showLoadError);
+  </script>
+</body>
+</html>

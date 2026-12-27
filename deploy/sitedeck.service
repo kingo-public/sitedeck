@@ -1,0 +1,23 @@
+[Unit]
+Description=SiteDeck single-site hosting control panel
+After=network.target
+
+[Service]
+Type=simple
+# Adjust the paths below to where you cloned the project.
+WorkingDirectory=/opt/sitedeck
+ExecStart=/usr/bin/node /opt/sitedeck/server.js
+Restart=always
+RestartSec=2
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3100
+Environment=DATA_DIR=/var/lib/sitedeck/data
+Environment=SITES_DIR=/var/lib/sitedeck/sites
+# Environment=REPORT_TZ=Asia/Shanghai
+#
+# Note: the service must run as root (or with CAP_SETUID/CAP_SETGID) so PHP
+# can be spawned as the unprivileged pc-php / www-data user.
+
+[Install]
+WantedBy=multi-user.target

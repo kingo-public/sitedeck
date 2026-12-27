@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>广播 · public_connect</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body data-admin-base="{{ADMIN_BASE}}" data-admin-user="{{ADMIN_USER}}">
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <header class="page-head">
+        <div>
+          <h1>广播</h1>
+          <p>向当前在线的访客发送顶部横幅、居中弹窗或全屏通知。</p>
+        </div>
+      </header>
+
+      <section class="section" aria-labelledby="online-title">
+        <div class="section__head">
+          <h2 class="section__title" id="online-title">01 — 在线用户</h2>
+          <span id="online-count" class="section__count">0 人在线</span>
+        </div>
+        <div id="online-list" class="table-wrap">
+          <div class="empty">正在加载…</div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="create-title">
+        <div class="section__head">
+          <h2 class="section__title" id="create-title">02 — 发布广播</h2>
+        </div>
+        <div class="panel">
+          <form id="create-form" novalidate>
+            <div class="field">
+              <label for="bc-type">展示方式</label>
+              <select class="input" id="bc-type">
+                <option value="banner">顶部横幅</option>
+                <option value="modal">居中弹窗</option>
+                <option value="fullscreen">全屏通知</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="bc-title">标题</label>
+              <input class="input" id="bc-title" maxlength="80" required placeholder="例如：今晚 22:00 维护">
+            </div>
+            <div class="field">
+              <label for="bc-message">内容</label>
+              <textarea class="input textarea" id="bc-message" maxlength="2000" rows="4" required placeholder="要展示给访客的文字，支持换行。"></textarea>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="bc-link-text">链接文字 <span class="opt">可选</span></label>
+                <input class="input" id="bc-link-text" maxlength="40" placeholder="查看详情">
+              </div>
+              <div class="field">
+                <label for="bc-link-url">链接地址 <span class="opt">可选</span></label>
+                <input class="input" id="bc-link-url" maxlength="500" placeholder="https://… 或 /s/…">
+              </div>
+            </div>
+
+            <label class="check">
+              <input type="checkbox" id="bc-closable">
+              <span>允许访客自己关闭（不勾选则只能由管理员关闭）</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="bc-active" checked>
+              <span>立即生效</span>
+            </label>
+
+            <p id="create-msg" class="alert" role="status" hidden></p>
+            <div class="form-actions">
+              <button class="btn" type="submit">发布广播</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="list-title">
+        <div class="section__head">
+          <h2 class="section__title" id="list-title">03 — 已发布广播</h2>
+          <span id="bc-count" class="section__count"></span>
+        </div>
+        <div id="broadcast-list"></div>
+      </section>
+
+      <section class="section" aria-labelledby="refresh-title">
+        <div class="section__head">
+          <h2 class="section__title" id="refresh-title">04 — 强制刷新</h2>
+        </div>
+        <div class="panel">
+          <p class="hint" style="margin-top: 0">向所有当前在线的访客发送强制刷新指令：清除 Cache Storage、注销 Service Worker，并绕过缓存重新加载页面。适用于站点发布新版本后立即生效，通常 1 秒内完成。</p>
+          <div class="form-actions">
+            <button id="force-refresh" class="btn" type="button">强制刷新所有在线用户</button>
+          </div>
+          <p id="refresh-msg" class="alert" role="status" hidden></p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="edit-dialog" class="dialog" aria-labelledby="edit-dialog-title">
+    <form method="dialog" class="dialog__head">
+      <h2 id="edit-dialog-title">编辑广播</h2>
+      <button class="icon-btn" type="submit" value="cancel" aria-label="关闭">×</button>
+    </form>
+    <div class="dialog__body">
+      <form id="edit-form" novalidate>
+        <div class="field">
+          <label for="e-type">展示方式</label>
+          <select class="input" id="e-type">
+            <option value="banner">顶部横幅</option>
+            <option value="modal">居中弹窗</option>
+            <option value="fullscreen">全屏通知</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="e-title">标题</label>
+          <input class="input" id="e-title" maxlength="80" required>
+        </div>
+        <div class="field">
+          <label for="e-message">内容</label>
+          <textarea class="input textarea" id="e-message" maxlength="2000" rows="4" required></textarea>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="e-link-text">链接文字 <span class="opt">可选</span></label>
+            <input class="input" id="e-link-text" maxlength="40">
+          </div>
+          <div class="field">
+            <label for="e-link-url">链接地址 <span class="opt">可选</span></label>
+            <input class="input" id="e-link-url" maxlength="500">
+          </div>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="e-closable">
+          <span>允许访客自己关闭</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="e-active">
+          <span>生效中</span>
+        </label>
+        <p id="e-msg" class="alert" role="status" hidden></p>
+        <div class="form-actions">
+          <button class="btn" type="submit">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="/_pc/assets/admin.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let sites = [];
+    let broadcasts = [];
+    let editingId = null;
+
+    const TYPE_LABELS = { banner: '顶部横幅', modal: '居中弹窗', fullscreen: '全屏通知' };
+
+    function fpSummary(fp) {
+      if (!fp) return '—';
+      return [fp.timezone, fp.screen, fp.cores ? fp.cores + ' 核' : '', fp.canvas ? 'canvas ' + fp.canvas : '']
+        .filter(Boolean).join(' · ') || '—';
+    }
+
+    function renderOnline(visitors, connections) {
+      const box = $('online-list');
+      box.textContent = '';
+      $('online-count').textContent = `${visitors.length} 人在线 · ${connections || 0} 个实时连接`;
+
+      if (visitors.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = '当前没有在线访客。访客打开托管页面后会出现在这里。';
+        box.append(empty);
+        return;
+      }
+
+      const table = document.createElement('table');
+      table.className = 'table';
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      for (const label of ['访客', '页面', 'IP', '浏览器', '指纹', '最近活动']) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        th.textContent = label;
+        headRow.append(th);
+      }
+      thead.append(headRow);
+
+      const tbody = document.createElement('tbody');
+      for (const v of visitors) {
+        const tr = document.createElement('tr');
+
+        const tdVid = document.createElement('td');
+        tdVid.dataset.label = '访客';
+        const code = document.createElement('code');
+        code.textContent = v.vid.slice(0, 10);
+        code.title = v.vid;
+        tdVid.append(code);
+
+        const tdPage = document.createElement('td');
+        tdPage.dataset.label = '页面';
+        const siteLine = document.createElement('div');
+        siteLine.className = 'cell-title';
+        siteLine.textContent = v.path || '/';
+        const pathLine = document.createElement('div');
+        pathLine.className = 'cell-mono';
+        pathLine.textContent = v.title || '';
+        tdPage.append(siteLine, pathLine);
+
+        const tdIp = document.createElement('td');
+        tdIp.className = 'cell-mono';
+        tdIp.dataset.label = 'IP';
+        tdIp.textContent = v.ip;
+
+        const tdBrowser = document.createElement('td');
+        tdBrowser.className = 'cell-mono';
+        tdBrowser.dataset.label = '浏览器';
+        tdBrowser.textContent = v.browser ? `${v.browser.browser} / ${v.browser.os}` : '—';
+
+        const tdFp = document.createElement('td');
+        tdFp.className = 'cell-mono';
+        tdFp.dataset.label = '指纹';
+        tdFp.textContent = fpSummary(v.fp);
+        tdFp.title = v.fp ? JSON.stringify(v.fp) : '';
+
+        const tdTime = document.createElement('td');
+        tdTime.className = 'cell-mono';
+        tdTime.dataset.label = '最近活动';
+        tdTime.textContent = PC.fmtAgo(v.lastSeen);
+
+        tr.append(tdVid, tdPage, tdIp, tdBrowser, tdFp, tdTime);
+        tbody.append(tr);
+      }
+
+      table.append(thead, tbody);
+      box.append(table);
+    }
+
+    async function loadOnline() {
+      const data = await PC.api('/api/online');
+      renderOnline(data.visitors || [], data.connections || 0);
+    }
+
+    function renderBroadcasts() {
+      const box = $('broadcast-list');
+      box.textContent = '';
+      $('bc-count').textContent = `${broadcasts.length} 条广播`;
+
+      if (broadcasts.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = '还没有广播。填写上面的表单，向在线访客发送第一条通知。';
+        box.append(empty);
+        return;
+      }
+
+      for (const b of broadcasts) {
+        const item = document.createElement('div');
+        item.className = 'broadcast-item';
+
+        const main = document.createElement('div');
+        main.className = 'broadcast-item__main';
+
+        const head = document.createElement('div');
+        head.className = 'broadcast-item__head';
+        const typeBadge = document.createElement('span');
+        typeBadge.className = 'badge badge--public';
+        typeBadge.textContent = TYPE_LABELS[b.type] || b.type;
+        head.append(typeBadge);
+        const statusBadge = document.createElement('span');
+        statusBadge.className = 'badge ' + (b.active ? 'badge--current' : 'badge--muted');
+        statusBadge.textContent = b.active ? '生效中' : '已停用';
+        head.append(statusBadge);
+        const idCode = document.createElement('code');
+        idCode.textContent = b.id;
+        head.append(idCode);
+
+        const title = document.createElement('div');
+        title.className = 'broadcast-item__title';
+        title.textContent = b.title;
+
+        const msg = document.createElement('div');
+        msg.className = 'broadcast-item__msg';
+        msg.textContent = b.message.length > 120 ? b.message.slice(0, 120) + '…' : b.message;
+
+        const meta = document.createElement('div');
+        meta.className = 'broadcast-item__meta';
+        meta.textContent = [
+          '范围：本站',
+          '关闭方式：' + (b.closable ? '访客可自行关闭' : '仅管理员可关闭'),
+          `已关闭 ${b.dismissedCount || 0} 次`,
+          '创建于 ' + PC.fmtTime(b.createdAt),
+        ].join(' · ');
+
+        main.append(head, title, msg, meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'broadcast-item__actions';
+
+        const toggle = document.createElement('button');
+        toggle.className = 'btn btn--ghost btn--sm';
+        toggle.type = 'button';
+        toggle.textContent = b.active ? '停用' : '启用';
+        toggle.addEventListener('click', async () => {
+          toggle.disabled = true;
+          try {
+            await PC.api('/api/broadcasts/' + encodeURIComponent(b.id), {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ active: !b.active }),
+            });
+            await loadBroadcasts();
+          } catch (ex) {
+            alert(ex.message);
+            toggle.disabled = false;
+          }
+        });
+
+        const edit = document.createElement('button');
+        edit.className = 'btn btn--ghost btn--sm';
+        edit.type = 'button';
+        edit.textContent = '编辑';
+        edit.addEventListener('click', () => openEdit(b));
+
+        const del = document.createElement('button');
+        del.className = 'btn btn--danger btn--sm';
+        del.type = 'button';
+        del.textContent = '删除';
+        del.addEventListener('click', async () => {
+          if (!confirm(`确定删除广播「${b.title}」吗？在线访客端会在下一次轮询时移除它。`)) return;
+          del.disabled = true;
+          try {
+            await PC.api('/api/broadcasts/' + encodeURIComponent(b.id), { method: 'DELETE' });
+            await loadBroadcasts();
+          } catch (ex) {
+            alert(ex.message);
+            del.disabled = false;
+          }
+        });
+
+        actions.append(toggle, edit, del);
+        item.append(main, actions);
+        box.append(item);
+      }
+    }
+
+    async function loadBroadcasts() {
+      const data = await PC.api('/api/broadcasts');
+      broadcasts = data.broadcasts || [];
+      renderBroadcasts();
+    }
+
+    $('create-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('create-msg');
+      msg.hidden = true;
+
+      const payload = {
+        type: $('bc-type').value,
+        scope: 'all',
+        title: $('bc-title').value.trim(),
+        message: $('bc-message').value.trim(),
+        linkText: $('bc-link-text').value.trim(),
+        linkUrl: $('bc-link-url').value.trim(),
+        closable: $('bc-closable').checked,
+        active: $('bc-active').checked,
+      };
+      if (!payload.title || !payload.message) {
+        PC.showMsg(msg, '请填写标题和内容', 'err');
+        return;
+      }
+
+      const btn = e.submitter || $('create-form').querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        await PC.api('/api/broadcasts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        PC.showMsg(msg, '广播已发布，在线访客将在下一次轮询时收到。', 'ok');
+        $('bc-title').value = '';
+        $('bc-message').value = '';
+        $('bc-link-text').value = '';
+        $('bc-link-url').value = '';
+        $('bc-closable').checked = false;
+        await loadBroadcasts();
+      } catch (ex) {
+        PC.showMsg(msg, ex.message, 'err');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    function openEdit(b) {
+      editingId = b.id;
+      $('e-type').value = b.type;
+      $('e-title').value = b.title;
+      $('e-message').value = b.message;
+      $('e-link-text').value = b.linkText || '';
+      $('e-link-url').value = b.linkUrl || '';
+      $('e-closable').checked = Boolean(b.closable);
+      $('e-active').checked = Boolean(b.active);
+      $('e-msg').hidden = true;
+      PC.openDialog($('edit-dialog'));
+    }
+
+    $('edit-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('e-msg');
+      msg.hidden = true;
+      if (!editingId) return;
+
+      const payload = {
+        type: $('e-type').value,
+        scope: 'all',
+        title: $('e-title').value.trim(),
+        message: $('e-message').value.trim(),
+        linkText: $('e-link-text').value.trim(),
+        linkUrl: $('e-link-url').value.trim(),
+        closable: $('e-closable').checked,
+        active: $('e-active').checked,
+      };
+      if (!payload.title || !payload.message) {
+        PC.showMsg(msg, '请填写标题和内容', 'err');
+        return;
+      }
+
+      const btn = e.submitter || $('edit-form').querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        await PC.api('/api/broadcasts/' + encodeURIComponent(editingId), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        $('edit-dialog').close();
+        await loadBroadcasts();
+      } catch (ex) {
+        PC.showMsg(msg, ex.message, 'err');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    $('force-refresh').addEventListener('click', async () => {
+      if (!confirm('确定强制刷新所有在线用户吗？访客页面会立即清除缓存并重新加载。')) return;
+      const msg = $('refresh-msg');
+      msg.hidden = true;
+      const btn = $('force-refresh');
+      btn.disabled = true;
+      btn.textContent = '正在发送…';
+      try {
+        const data = await PC.api('/api/force-refresh', { method: 'POST' });
+        PC.showMsg(msg, `已向 ${data.connections} 个在线连接发送强制刷新指令。`, 'ok');
+      } catch (ex) {
+        PC.showMsg(msg, ex.message, 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '强制刷新所有在线用户';
+      }
+    });
+
+    Promise.all([loadBroadcasts(), loadOnline()]).catch((ex) => {
+      const box = $('online-list');
+      box.textContent = '';
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '加载失败：' + ex.message;
+      box.append(empty);
+    });
+    setInterval(() => { loadOnline().catch(() => {}); }, 8000);
+  </script>
+</body>
+</html>

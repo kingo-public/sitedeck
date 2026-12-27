@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>设置管理员 · public_connect</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <a class="brand" href="/">public_connect</a>
+      <span class="masthead__meta">初次设置</span>
+    </header>
+
+    <main class="auth">
+      <section class="auth__intro">
+        <p class="eyebrow">Setup / 01</p>
+        <h1 class="display">先建一个<br>管理员账号</h1>
+        <p class="lead">这个站点还没有管理员。设置好用户名和密码，就可以开始上传并托管 HTML 页面了。</p>
+        <p class="url-preview">后台地址&nbsp;&nbsp;<b>https://<span id="host"></span>/<span id="unamePreview">用户名</span></b></p>
+      </section>
+
+      <section class="auth__panel">
+        <form id="form" autocomplete="off" novalidate>
+          <div class="field">
+            <label for="username">管理员用户名</label>
+            <input class="input" id="username" name="username" type="text"
+                   autocapitalize="off" spellcheck="false" required minlength="3" maxlength="32"
+                   aria-describedby="username-hint">
+            <p class="hint" id="username-hint">3–32 位小写字母、数字、下划线或短横线。它会出现在后台地址里。</p>
+          </div>
+
+          <div class="field">
+            <label for="password">密码</label>
+            <input class="input" id="password" name="password" type="password"
+                   required minlength="8" maxlength="200" autocomplete="new-password"
+                   aria-describedby="password-hint">
+            <p class="hint" id="password-hint">至少 8 位。</p>
+          </div>
+
+          <div class="field">
+            <label for="password2">再输入一次密码</label>
+            <input class="input" id="password2" name="password2" type="password"
+                   required minlength="8" autocomplete="new-password">
+          </div>
+
+          <p id="error" class="alert" role="alert" tabindex="-1" hidden></p>
+          <button id="submit" class="btn btn--block" type="submit">创建管理员账号</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    $('host').textContent = location.host;
+
+    $('username').addEventListener('input', () => {
+      const v = $('username').value.trim().toLowerCase();
+      $('unamePreview').textContent = v || '用户名';
+    });
+
+    function fail(message) {
+      const err = $('error');
+      err.textContent = message;
+      err.hidden = false;
+      err.focus();
+    }
+
+    $('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('error').hidden = true;
+
+      const username = $('username').value.trim().toLowerCase();
+      const password = $('password').value;
+      const password2 = $('password2').value;
+
+      if (!/^[a-z0-9][a-z0-9_-]{2,31}$/.test(username)) {
+        fail('用户名需为 3–32 位小写字母、数字、下划线或短横线，且以字母或数字开头');
+        return;
+      }
+      if (password.length < 8) {
+        fail('密码至少需要 8 位');
+        return;
+      }
+      if (password !== password2) {
+        fail('两次输入的密码不一致');
+        return;
+      }
+
+      const btn = $('submit');
+      btn.disabled = true;
+      btn.textContent = '正在创建…';
+      try {
+        const res = await fetch('/_pc/api/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          location.href = '/';
+          return;
+        }
+        if (!res.ok) throw new Error(data.message || '初始化失败，请重试');
+        location.href = data.redirect || ('/' + username);
+      } catch (ex) {
+        fail(ex.message || '网络异常，请重试');
+        btn.disabled = false;
+        btn.textContent = '创建管理员账号';
+      }
+    });
+  </script>
+</body>
+</html>

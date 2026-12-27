@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>报表 · public_connect</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body data-admin-base="{{ADMIN_BASE}}" data-admin-user="{{ADMIN_USER}}">
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <header class="page-head">
+        <div>
+          <h1>报表</h1>
+          <p>访问趋势、来源、浏览器与拦截统计。数据按天聚合，保留最近 90 天。</p>
+        </div>
+      </header>
+
+      <section class="section" aria-labelledby="summary-title">
+        <div class="section__head">
+          <h2 class="section__title" id="summary-title">01 — 总览</h2>
+          <span id="range-label" class="section__count">—</span>
+        </div>
+
+        <div class="panel toolbar-panel">
+          <div class="toolbar">
+            <div class="field">
+              <label for="report-days">统计区间</label>
+              <select class="input" id="report-days">
+                <option value="7">近 7 天</option>
+                <option value="14" selected>近 14 天</option>
+                <option value="30">近 30 天</option>
+                <option value="90">近 90 天</option>
+              </select>
+            </div>
+            <button class="btn" type="button" id="report-refresh">刷新</button>
+            <button class="btn btn--ghost" type="button" id="export-json">导出 JSON</button>
+            <button class="btn btn--ghost" type="button" id="export-csv">导出 CSV</button>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <span class="stat__label">今日浏览</span>
+            <strong class="stat__value" id="sum-today-pv">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">今日访客</span>
+            <strong class="stat__value" id="sum-today-uv">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">近 7 天浏览</span>
+            <strong class="stat__value" id="sum-7-pv">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">近 7 天访客</span>
+            <strong class="stat__value" id="sum-7-uv">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">近 30 天浏览</span>
+            <strong class="stat__value" id="sum-30-pv">—</strong>
+          </div>
+          <div class="stat">
+            <span class="stat__label">当前在线</span>
+            <strong class="stat__value" id="sum-online">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="trend-title">
+        <div class="section__head">
+          <h2 class="section__title" id="trend-title">02 — 访问趋势</h2>
+        </div>
+        <div class="panel">
+          <div class="chart-legend">
+            <span class="legend__item"><i class="legend__swatch legend__swatch--bar"></i>页面浏览</span>
+            <span class="legend__item"><i class="legend__swatch legend__swatch--line"></i>独立访客</span>
+          </div>
+          <div id="trend-chart" class="chart-wrap"></div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="hours-title">
+        <div class="section__head">
+          <h2 class="section__title" id="hours-title">03 — 24 小时访问分布</h2>
+        </div>
+        <div class="panel">
+          <div id="hours-chart" class="chart-wrap"></div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="breakdown-title">
+        <div class="section__head">
+          <h2 class="section__title" id="breakdown-title">04 — 明细统计</h2>
+        </div>
+        <div class="report-grid">
+          <div class="panel">
+            <h3 class="panel__title">热门页面</h3>
+            <div id="top-paths"></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel__title">访问来源</h3>
+            <div id="referers"></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel__title">浏览器</h3>
+            <div id="browsers"></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel__title">操作系统</h3>
+            <div id="os-list"></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel__title">拦截原因</h3>
+            <div id="blocked-reasons"></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel__title">状态码</h3>
+            <div id="statuses"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="recent-title">
+        <div class="section__head">
+          <h2 class="section__title" id="recent-title">05 — 最近访问记录</h2>
+          <a class="section__link" href="{{ADMIN_BASE}}/logs">全部日志 →</a>
+        </div>
+        <div id="recent-wrap" class="table-wrap">
+          <div class="empty">正在加载…</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/_pc/assets/admin.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let report = null;
+    let recentLogs = [];
+    let rangeDays = 14;
+
+    const BLOCKED_LABELS = {
+      ip_blocked: 'IP 黑名单',
+      ip_not_allowed: '非白名单 IP',
+      ua_blocked: 'UA 拦截',
+      path_blocked: '路径拦截',
+      rate_limited: '频率限制',
+      human_check: '人机验证',
+      private_lock: '私有密码',
+      php_scan: 'PHP 安全',
+      maintenance: '维护模式',
+    };
+
+    function renderRecent() {
+      const box = $('recent-wrap');
+      box.textContent = '';
+      if (recentLogs.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = '还没有访问记录。';
+        box.append(empty);
+        return;
+      }
+      const table = document.createElement('table');
+      table.className = 'table';
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      for (const label of ['时间', '请求', '状态', 'IP', '浏览器', '拦截原因']) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        th.textContent = label;
+        headRow.append(th);
+      }
+      thead.append(headRow);
+      const tbody = document.createElement('tbody');
+      for (const l of recentLogs) {
+        const tr = document.createElement('tr');
+
+        const tdTime = document.createElement('td');
+        tdTime.className = 'cell-mono';
+        tdTime.dataset.label = '时间';
+        tdTime.textContent = PC.fmtTime(l.at);
+
+        const tdReq = document.createElement('td');
+        tdReq.className = 'cell-mono';
+        tdReq.dataset.label = '请求';
+        tdReq.textContent = `${l.method} ${l.path}`;
+
+        const tdStatus = document.createElement('td');
+        tdStatus.className = 'cell-mono';
+        tdStatus.dataset.label = '状态';
+        tdStatus.textContent = String(l.status);
+
+        const tdIp = document.createElement('td');
+        tdIp.className = 'cell-mono';
+        tdIp.dataset.label = 'IP';
+        tdIp.textContent = l.ip;
+
+        const tdBrowser = document.createElement('td');
+        tdBrowser.className = 'cell-mono';
+        tdBrowser.dataset.label = '浏览器';
+        tdBrowser.textContent = l.browser ? `${l.browser.browser} / ${l.browser.os}` : '—';
+
+        const tdBlocked = document.createElement('td');
+        tdBlocked.className = 'cell-mono';
+        tdBlocked.dataset.label = '拦截原因';
+        tdBlocked.textContent = l.blocked ? (BLOCKED_LABELS[l.blocked] || l.blocked) : '—';
+
+        tr.append(tdTime, tdReq, tdStatus, tdIp, tdBrowser, tdBlocked);
+        tbody.append(tr);
+      }
+      table.append(thead, tbody);
+      box.append(table);
+    }
+
+    function render() {
+      if (!report) return;
+      $('sum-today-pv').textContent = String(report.today.pageviews);
+      $('sum-today-uv').textContent = String(report.today.visitors);
+      $('sum-7-pv').textContent = String(report.last7.pageviews);
+      $('sum-7-uv').textContent = String(report.last7.visitors);
+      $('sum-30-pv').textContent = String(report.last30.pageviews);
+      $('sum-online').textContent = String(report.online ?? 0);
+      $('range-label').textContent = `${report.range.from} → ${report.range.to} · 拦截 ${report.totals.blocked} 次`;
+
+      PC.renderTrendChart($('trend-chart'), report.trend, { label: `近 ${report.range.days} 天访问趋势` });
+      PC.renderHoursChart($('hours-chart'), report.hours);
+      PC.renderBarList($('top-paths'), report.topPaths);
+      PC.renderBarList($('referers'), report.referers);
+      PC.renderBarList($('browsers'), report.browsers);
+      PC.renderBarList($('os-list'), report.os);
+      PC.renderBarList($('blocked-reasons'), report.blockedReasons.map((x) => ({ name: BLOCKED_LABELS[x.name] || x.name, value: x.value })));
+      PC.renderBarList($('statuses'), report.statuses);
+      renderRecent();
+    }
+
+    async function load() {
+      const [r, logs] = await Promise.all([
+        PC.api('/api/reports?days=' + rangeDays),
+        PC.api('/api/logs?limit=12'),
+      ]);
+      report = r;
+      recentLogs = logs.logs || [];
+      render();
+    }
+
+    function showError(ex) {
+      const box = $('recent-wrap');
+      box.textContent = '';
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '加载失败：' + ex.message;
+      box.append(empty);
+    }
+
+    $('report-days').addEventListener('change', () => {
+      rangeDays = Number($('report-days').value) || 14;
+      load().catch(showError);
+    });
+
+    $('report-refresh').addEventListener('click', () => {
+      rangeDays = Number($('report-days').value) || 14;
+      load().catch(showError);
+    });
+
+    $('export-json').addEventListener('click', () => {
+      if (!report) return;
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `public_connect-report-${report.range.from}_${report.range.to}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    $('export-csv').addEventListener('click', () => {
+      if (!report) return;
+      const lines = ['日期,页面浏览,独立访客,请求数,拦截次数'];
+      for (const d of report.trend) {
+        lines.push([d.date, d.pageviews, d.visitors, d.requests, d.blocked].join(','));
+      }
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `public_connect-trend-${report.range.from}_${report.range.to}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    load().catch(showError);
+  </script>
+</body>
+</html>

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>防火墙 · public_connect</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body data-admin-base="{{ADMIN_BASE}}" data-admin-user="{{ADMIN_USER}}">
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <header class="page-head">
+        <div>
+          <h1>防火墙</h1>
+          <p>IP 黑白名单、路径与 UA 拦截、频率限制和人机验证。规则只作用于托管站点（<code>/s/…</code>），不影响管理后台。</p>
+        </div>
+      </header>
+
+      <section class="section" aria-labelledby="fw-title">
+        <div class="section__head">
+          <h2 class="section__title" id="fw-title">01 — 访问控制</h2>
+        </div>
+        <div class="panel">
+          <form id="fw-form" novalidate>
+            <label class="check">
+              <input type="checkbox" id="fw-enabled">
+              <span>启用防火墙</span>
+            </label>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="fw-ip-black">IP 黑名单</label>
+                <textarea class="input textarea" id="fw-ip-black" rows="5" spellcheck="false"
+                          placeholder="1.2.3.4&#10;10.0.0.0/24"></textarea>
+                <p class="hint">每行一个 IP 或 IPv4 CIDR 网段，命中即返回 403。</p>
+              </div>
+              <div class="field">
+                <label for="fw-ip-white">IP 白名单</label>
+                <textarea class="input textarea" id="fw-ip-white" rows="5" spellcheck="false"
+                          placeholder="留空表示不限制"></textarea>
+                <p class="hint">填写后仅允许名单内的 IP / CIDR 访问托管站点。</p>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="fw-paths">路径拦截</label>
+                <textarea class="input textarea" id="fw-paths" rows="4" spellcheck="false"
+                          placeholder="*.env&#10;/wp-admin/*&#10;/private"></textarea>
+                <p class="hint">每行一个，支持 <code>*</code> 通配；以 <code>/</code> 开头按前缀匹配，否则按包含匹配。</p>
+              </div>
+              <div class="field">
+                <label for="fw-ua">User-Agent 拦截关键词</label>
+                <textarea class="input textarea" id="fw-ua" rows="4" spellcheck="false"
+                          placeholder="curl&#10;python-requests"></textarea>
+                <p class="hint">每行一个关键词，UA 中包含即返回 403。</p>
+              </div>
+            </div>
+
+            <div class="fw-row">
+              <label class="check">
+                <input type="checkbox" id="fw-rate-enabled">
+                <span>启用频率限制</span>
+              </label>
+              <div class="field fw-inline">
+                <label for="fw-rate-max">每 IP 每分钟最多请求数</label>
+                <input class="input" id="fw-rate-max" type="number" min="1" max="100000" value="120">
+              </div>
+            </div>
+
+            <p id="fw-msg-top" class="alert" role="status" hidden></p>
+            <div class="form-actions">
+              <button class="btn" type="submit">保存防火墙设置</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="hc-title">
+        <div class="section__head">
+          <h2 class="section__title" id="hc-title">02 — 人机验证</h2>
+        </div>
+        <div class="panel">
+          <form id="hc-form" novalidate>
+            <label class="check">
+              <input type="checkbox" id="fw-hc-enabled">
+              <span>启用访问前的人机验证（浏览器自动完成一段计算，通过后 24 小时内免验证）</span>
+            </label>
+
+            <div class="field">
+              <label for="fw-hc-provider">验证方式</label>
+              <select class="input" id="fw-hc-provider">
+                <option value="pow">内置工作量证明（强制高强度，难度 5）</option>
+                <option value="cap">自建 Cap 人机验证</option>
+              </select>
+              <p class="hint" id="fw-hc-hint"></p>
+            </div>
+
+            <p id="fw-msg" class="alert" role="status" hidden></p>
+            <div class="form-actions">
+              <button class="btn" type="submit">保存防火墙设置</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="php-sec-title">
+        <div class="section__head">
+          <h2 class="section__title" id="php-sec-title">03 — PHP 安全</h2>
+        </div>
+        <div class="panel">
+          <p class="hint" style="margin-top: 0" id="php-sec-info">PHP 站点在运行时隔离环境中执行：低权限用户、只读站点文件、目录访问限制、禁用命令执行与危险函数、独立临时目录。</p>
+          <label class="check" style="margin-top: 14px">
+            <input type="checkbox" id="php-allow-network">
+            <span>允许 PHP 站点访问外部网络（默认开启；关闭后禁止 PHP 发起外部请求）</span>
+          </label>
+          <p class="hint">修改后已运行的 PHP 进程会自动重启，下一次请求按新策略执行。</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="tips-title">
+        <div class="section__head">
+          <h2 class="section__title" id="tips-title">04 — 说明</h2>
+        </div>
+        <div class="panel">
+          <ul class="plain-list">
+            <li>拦截顺序：IP 黑名单 → IP 白名单 → UA 关键词 → 路径 → 频率限制 → 人机验证。</li>
+            <li>被拦截的请求会以 403 / 429 记录在「日志」的访问日志里，并标记拦截原因。</li>
+            <li>私有站点的访问密码与这里的防火墙相互独立，可同时启用。</li>
+            <li>人机验证作用于本站点，通过后会写入 <code>pc_hv_&lt;slug&gt;</code> Cookie，有效期 24 小时；可选内置高强度工作量证明或自建 Cap 组件。</li>
+            <li>PHP 站点上传不做代码拦截，但运行在低权限沙箱中：站点文件只读、只能访问自己站点目录与独立临时目录，命令执行函数被禁用；外部网络默认允许，可在上方关闭。</li>
+            <li>修改规则后立即生效，无需重启服务。</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/_pc/assets/admin.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let capAvailable = true;
+
+    function linesToArray(text) {
+      return text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    }
+
+    function updateHcHint() {
+      const capOption = $('fw-hc-provider').querySelector('option[value="cap"]');
+      capOption.disabled = !capAvailable;
+      if (!capAvailable && $('fw-hc-provider').value === 'cap') {
+        $('fw-hc-provider').value = 'pow';
+      }
+      $('fw-hc-hint').textContent = $('fw-hc-provider').value === 'cap'
+        ? (capAvailable
+          ? '使用自建 Cap 组件：前端脚本、WASM 与回退脚本全部由本站提供，不请求外部 CDN。'
+          : 'Cap 组件未安装，当前不可用。')
+        : '内置 SHA-256 工作量证明，难度固定为 5（最高强度，约 3-10 秒），不依赖任何外部服务。';
+    }
+
+    $('fw-hc-provider').addEventListener('change', updateHcHint);
+
+    function applyFirewall(fw) {
+      $('fw-enabled').checked = fw.enabled !== false;
+      $('fw-ip-black').value = (fw.ipBlacklist || []).join('\n');
+      $('fw-ip-white').value = (fw.ipWhitelist || []).join('\n');
+      $('fw-paths').value = (fw.pathBlocklist || []).join('\n');
+      $('fw-ua').value = (fw.uaBlocklist || []).join('\n');
+      $('fw-rate-enabled').checked = Boolean(fw.rateLimit && fw.rateLimit.enabled);
+      $('fw-rate-max').value = (fw.rateLimit && fw.rateLimit.maxPerMinute) || 120;
+      const hc = fw.humanCheck || {};
+      $('fw-hc-enabled').checked = Boolean(hc.enabled);
+      $('fw-hc-provider').value = hc.provider === 'cap' ? 'cap' : 'pow';
+      updateHcHint();
+      $('php-allow-network').checked = Boolean(fw.php && fw.php.allowNetwork);
+    }
+
+
+    async function load() {
+      const [fwData, overview] = await Promise.all([
+        PC.api('/api/firewall'), PC.api('/api/overview'),
+      ]);
+      applyFirewall(fwData.firewall || {});
+      capAvailable = !(overview.cap && overview.cap.available === false);
+      updateHcHint();
+      const p = overview.php || {};
+      $('php-sec-info').textContent = p.available
+        ? `PHP ${p.version} 在运行时隔离环境中执行：运行用户 ${p.user || '未知'}${p.sandbox ? '（低权限沙箱）' : '（未启用低权限沙箱）'}，站点文件只读，目录访问受 open_basedir 限制，命令执行与危险函数已禁用，临时目录独立。当前网络：${p.network ? '允许' : '禁止'}。`
+        : '服务器未安装 PHP。';
+    }
+
+    function showFwMsg(text, type) {
+      for (const id of ['fw-msg-top', 'fw-msg']) {
+        const el = $(id);
+        if (!el) continue;
+        el.hidden = false;
+        el.className = 'alert' + (type === 'ok' ? ' alert--ok' : '');
+        el.setAttribute('role', type === 'ok' ? 'status' : 'alert');
+        el.textContent = text;
+      }
+    }
+
+    async function saveFirewall(e) {
+      e.preventDefault();
+      $('fw-msg-top').hidden = true;
+      $('fw-msg').hidden = true;
+
+      const payload = {
+        enabled: $('fw-enabled').checked,
+        ipBlacklist: linesToArray($('fw-ip-black').value),
+        ipWhitelist: linesToArray($('fw-ip-white').value),
+        pathBlocklist: linesToArray($('fw-paths').value),
+        uaBlocklist: linesToArray($('fw-ua').value),
+        rateLimit: {
+          enabled: $('fw-rate-enabled').checked,
+          maxPerMinute: Number($('fw-rate-max').value) || 120,
+        },
+        humanCheck: {
+          enabled: $('fw-hc-enabled').checked,
+          provider: $('fw-hc-provider').value,
+          mode: 'all',
+          sites: [],
+          difficulty: 5,
+        },
+        php: {
+          allowNetwork: $('php-allow-network').checked,
+        },
+      };
+
+      if (payload.rateLimit.maxPerMinute < 1) {
+        showFwMsg('每分钟请求数至少为 1', 'err');
+        return;
+      }
+      const btn = e.submitter || e.target.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        const data = await PC.api('/api/firewall', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        applyFirewall(data.firewall || payload);
+        showFwMsg('防火墙设置已保存并立即生效。', 'ok');
+      } catch (ex) {
+        showFwMsg(ex.message, 'err');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    $('fw-form').addEventListener('submit', saveFirewall);
+    $('hc-form').addEventListener('submit', saveFirewall);
+
+    load().catch((ex) => {
+      showFwMsg('加载失败：' + ex.message, 'err');
+    });
+  </script>
+</body>
+</html>

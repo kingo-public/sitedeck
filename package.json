@@ -1,0 +1,36 @@
+{
+  "name": "sitedeck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SiteDeck — a lightweight, self-hosted single-site HTML/PHP hosting control panel with versioning, real-time broadcasts, visitor logs & analytics, firewall, human verification and a PHP sandbox.",
+  "author": "Kingo Studio (TM)",
+  "license": "LicenseRef-MITNC-1.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@cap.js/server": "^4.0.5",
+    "@cap.js/wasm": "^0.0.8",
+    "@cap.js/widget": "^0.1.69",
+    "pako": "^2.1.0"
+  },
+  "keywords": [
+    "hosting",
+    "control-panel",
+    "php",
+    "nodejs",
+    "self-hosted",
+    "single-site",
+    "file-manager",
+    "versioning",
+    "server-sent-events",
+    "firewall",
+    "captcha",
+    "php-sandbox",
+    "analytics"
+  ]
+}

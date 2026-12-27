@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>设置 · public_connect</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body data-admin-base="{{ADMIN_BASE}}" data-admin-user="{{ADMIN_USER}}">
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <header class="page-head">
+        <div>
+          <h1>设置</h1>
+          <p>站点维护、重定向、响应头、自定义 404 与管理员账号。</p>
+        </div>
+      </header>
+
+      <section class="section" aria-labelledby="site-title">
+        <div class="section__head">
+          <h2 class="section__title" id="site-title">01 — 站点设置</h2>
+          <a class="section__link" href="/" target="_blank" rel="noopener">打开站点 →</a>
+        </div>
+        <div id="site-empty" class="panel" hidden>
+          <p class="hint" style="margin: 0">还没有站点。请先到 <a href="{{ADMIN_BASE}}/versions">版本</a> 页上传文件创建站点。</p>
+          <p id="site-deleted-msg" class="alert alert--ok" role="status" hidden style="margin: 12px 0 0">站点已删除。</p>
+        </div>
+        <div id="site-panel" class="panel" hidden>
+          <form id="site-form" novalidate>
+            <div class="form-grid">
+              <div class="field">
+                <label for="site-title-input">站点标题</label>
+                <input class="input" id="site-title-input" maxlength="80" required>
+              </div>
+              <div class="field">
+                <label for="site-entry">入口文件</label>
+                <select class="input" id="site-entry"></select>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="site-visibility">可见性</label>
+                <select class="input" id="site-visibility">
+                  <option value="public">公开 — 任何人可访问</option>
+                  <option value="private">私有 — 需要访问密码</option>
+                </select>
+              </div>
+              <div class="field" id="site-password-field" hidden>
+                <label for="site-password">访问密码 <span class="opt">留空表示不修改</span></label>
+                <input class="input" id="site-password" type="password" maxlength="100" autocomplete="new-password">
+                <p class="hint" id="site-password-hint"></p>
+              </div>
+            </div>
+            <label class="check">
+              <input id="site-php" type="checkbox">
+              <span>启用 PHP 执行</span>
+            </label>
+            <p id="site-msg" class="alert" role="status" hidden></p>
+            <div class="form-actions">
+              <button class="btn" type="submit">保存站点设置</button>
+              <button class="btn btn--danger" id="site-delete" type="button">删除站点</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="maint-title">
+        <div class="section__head">
+          <h2 class="section__title" id="maint-title">02 — 站点维护</h2>
+        </div>
+        <div class="panel">
+          <form id="maintenance-form" novalidate>
+            <label class="check">
+              <input type="checkbox" id="maint-enabled">
+              <span>启用维护模式（访客访问站点时显示维护页，返回 503）</span>
+            </label>
+            <div class="field">
+              <label for="maint-title-input">维护页标题</label>
+              <input class="input" id="maint-title-input" maxlength="80" required>
+            </div>
+            <div class="field">
+              <label for="maint-message">维护页说明</label>
+              <textarea class="input textarea" id="maint-message" maxlength="500" rows="3"></textarea>
+            </div>
+            <label class="check">
+              <input type="checkbox" id="maint-allow-admin">
+              <span>管理员登录后可绕过维护模式查看站点</span>
+            </label>
+            <p id="maint-msg" class="alert" role="status" hidden></p>
+            <button class="btn" type="submit">保存维护设置</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="redirect-title">
+        <div class="section__head">
+          <h2 class="section__title" id="redirect-title">03 — 重定向</h2>
+        </div>
+        <div class="panel">
+          <div id="redirect-list"></div>
+          <form id="redirect-form" class="rule-form" novalidate>
+            <div class="field">
+              <label for="redirect-from">来源路径</label>
+              <input class="input" id="redirect-from" maxlength="300" placeholder="/old 或 /old/*" required>
+            </div>
+            <div class="field">
+              <label for="redirect-to">目标地址</label>
+              <input class="input" id="redirect-to" maxlength="500" placeholder="/new 或 https://…" required>
+            </div>
+            <div class="field">
+              <label for="redirect-status">状态码</label>
+              <select class="input" id="redirect-status">
+                <option value="301">301 永久</option>
+                <option value="302" selected>302 临时</option>
+                <option value="307">307 临时</option>
+                <option value="308">308 永久</option>
+              </select>
+            </div>
+            <button class="btn btn--ghost" type="submit">添加规则</button>
+          </form>
+          <p id="redirect-msg" class="alert" role="status" hidden></p>
+          <p class="hint">来源以 <code>/</code> 开头；以 <code>*</code> 结尾表示前缀匹配，目标地址中的 <code>*</code> 会被替换为剩余路径。例如 <code>/old/*</code> → <code>/new/*</code>。</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="header-title">
+        <div class="section__head">
+          <h2 class="section__title" id="header-title">04 — 自定义响应头</h2>
+        </div>
+        <div class="panel">
+          <div id="header-list"></div>
+          <form id="header-form" class="rule-form rule-form--header" novalidate>
+            <div class="field">
+              <label for="header-name">响应头名称</label>
+              <input class="input" id="header-name" maxlength="80" placeholder="X-Frame-Options" required>
+            </div>
+            <div class="field">
+              <label for="header-value">响应头值</label>
+              <input class="input" id="header-value" maxlength="500" placeholder="SAMEORIGIN" required>
+            </div>
+            <button class="btn btn--ghost" type="submit">添加响应头</button>
+          </form>
+          <p id="header-msg" class="alert" role="status" hidden></p>
+          <p class="hint">对所有站点响应生效；不允许覆盖 <code>content-length</code>、<code>content-type</code>、<code>set-cookie</code>、<code>location</code> 等关键响应头。</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="c404-title">
+        <div class="section__head">
+          <h2 class="section__title" id="c404-title">05 — 自定义 404</h2>
+        </div>
+        <div class="panel">
+          <p class="hint" style="margin: 0">在站点根目录放一个 <code>404.html</code>（或 <code>404.htm</code>），静态站点访问不存在的路径时会自动返回它并保留 404 状态码。可在 <a href="{{ADMIN_BASE}}/files">文件</a> 页上传。</p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="account-title">
+        <div class="section__head">
+          <h2 class="section__title" id="account-title">06 — 管理员账号</h2>
+        </div>
+        <div class="panel">
+          <p class="hint" style="margin-top: 0">登录账号 <b id="account-name"></b>。修改密码后，其它已登录的设备会被强制退出。</p>
+          <form id="password-form" style="margin-top: 16px">
+            <div class="field">
+              <label for="current-password">当前密码</label>
+              <input class="input" id="current-password" type="password" autocomplete="current-password" required>
+            </div>
+            <div class="field">
+              <label for="new-password">新密码</label>
+              <input class="input" id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+            </div>
+            <div class="field">
+              <label for="new-password2">再输入一次新密码</label>
+              <input class="input" id="new-password2" type="password" autocomplete="new-password" minlength="8" required>
+            </div>
+            <p id="password-msg" class="alert" role="status" hidden></p>
+            <button class="btn" type="submit">修改密码</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="runtime-title">
+        <div class="section__head">
+          <h2 class="section__title" id="runtime-title">07 — 运行环境</h2>
+        </div>
+        <div class="panel">
+          <p class="hint" id="runtime-info" style="margin: 0"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/_pc/assets/admin.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let ops = null;
+    let site = null;
+    let phpAvailable = false;
+
+    function makeBadge(text, cls) {
+      const span = document.createElement('span');
+      span.className = 'badge ' + cls;
+      span.textContent = text;
+      return span;
+    }
+
+    function updateSitePasswordField() {
+      const isPrivate = $('site-visibility').value === 'private';
+      $('site-password-field').hidden = !isPrivate;
+      $('site-password-hint').textContent = site && site.hasPassword
+        ? '已设置访问密码，留空表示不修改。'
+        : '私有站点必须设置访问密码（至少 4 位）。';
+    }
+
+    function renderSite() {
+      if (!site) {
+        $('site-empty').hidden = false;
+        $('site-panel').hidden = true;
+        return;
+      }
+      $('site-empty').hidden = true;
+      $('site-panel').hidden = false;
+      $('site-title-input').value = site.title || '';
+
+      const current = (site.versions || []).find((v) => v.id === site.currentVersion);
+      const files = (current && current.files) || site.files || [];
+      const entryOptions = files.filter((f) => /\.(html?|php)$/i.test(f));
+      const sel = $('site-entry');
+      sel.textContent = '';
+      for (const f of entryOptions) {
+        const opt = document.createElement('option');
+        opt.value = f;
+        opt.textContent = f;
+        sel.append(opt);
+      }
+      if (!entryOptions.includes(site.entry)) {
+        const opt = document.createElement('option');
+        opt.value = site.entry;
+        opt.textContent = site.entry;
+        sel.append(opt);
+      }
+      sel.value = site.entry;
+
+      $('site-visibility').value = site.visibility === 'private' ? 'private' : 'public';
+      $('site-password').value = '';
+      updateSitePasswordField();
+      $('site-php').checked = Boolean(site.php);
+      $('site-php').disabled = !phpAvailable;
+    }
+
+    $('site-visibility').addEventListener('change', updateSitePasswordField);
+
+    $('site-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('site-msg');
+      msg.hidden = true;
+      if (!site) return;
+
+      const title = $('site-title-input').value.trim();
+      const visibility = $('site-visibility').value;
+      const password = $('site-password').value;
+      const php = $('site-php').checked;
+
+      if (!title) {
+        PC.showMsg(msg, '请填写站点标题', 'err');
+        return;
+      }
+      if (visibility === 'private' && !password && !site.hasPassword) {
+        PC.showMsg(msg, '私有站点必须设置访问密码', 'err');
+        return;
+      }
+
+      const payload = { title, entry: $('site-entry').value, visibility, php };
+      if (password) payload.password = password;
+
+      const btn = e.submitter || $('site-form').querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        const data = await PC.api('/api/sites/' + encodeURIComponent(site.slug), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        site = data.site;
+        renderSite();
+        PC.showMsg(msg, '站点设置已保存并立即生效', 'ok');
+      } catch (ex) {
+        PC.showMsg(msg, ex.message, 'err');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    $('site-delete').addEventListener('click', async () => {
+      if (!site) return;
+      if (!confirm(`确定删除站点「${site.title || site.slug}」吗？所有版本和文件都会被删除，且无法恢复。`)) return;
+      $('site-delete').disabled = true;
+      try {
+        await PC.api('/api/sites/' + encodeURIComponent(site.slug), { method: 'DELETE' });
+        site = null;
+        renderSite();
+        $('site-deleted-msg').hidden = false;
+      } catch (ex) {
+        alert(ex.message);
+      } finally {
+        $('site-delete').disabled = false;
+      }
+    });
+
+    function renderRedirects() {
+      const box = $('redirect-list');
+      box.textContent = '';
+      const list = (ops && ops.redirects) || [];
+      if (list.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'hint';
+        p.style.margin = '0 0 4px';
+        p.textContent = '还没有重定向规则。';
+        box.append(p);
+        return;
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'rule-list';
+      list.forEach((r, idx) => {
+        const row = document.createElement('div');
+        row.className = 'rule-item';
+
+        const main = document.createElement('div');
+        main.className = 'rule-item__main';
+        const from = document.createElement('code');
+        from.textContent = r.from;
+        const arrow = document.createElement('span');
+        arrow.textContent = '→';
+        const to = document.createElement('code');
+        to.textContent = r.to;
+        main.append(from, arrow, to, makeBadge(String(r.status), 'badge--muted'), makeBadge(r.enabled ? '启用' : '停用', r.enabled ? 'badge--current' : 'badge--muted'));
+
+        const actions = document.createElement('div');
+        actions.className = 'rule-item__actions';
+        const toggle = document.createElement('button');
+        toggle.className = 'btn btn--ghost btn--sm';
+        toggle.type = 'button';
+        toggle.textContent = r.enabled ? '停用' : '启用';
+        toggle.addEventListener('click', () => {
+          const next = (ops.redirects || []).map((x, i) => (i === idx ? { ...x, enabled: !x.enabled } : x));
+          saveOps({ redirects: next }, $('redirect-msg'));
+        });
+        const del = document.createElement('button');
+        del.className = 'btn btn--danger btn--sm';
+        del.type = 'button';
+        del.textContent = '删除';
+        del.addEventListener('click', () => {
+          if (!confirm(`确定删除重定向 ${r.from} → ${r.to} 吗？`)) return;
+          const next = (ops.redirects || []).filter((_, i) => i !== idx);
+          saveOps({ redirects: next }, $('redirect-msg'));
+        });
+        actions.append(toggle, del);
+        row.append(main, actions);
+        wrap.append(row);
+      });
+      box.append(wrap);
+    }
+
+    function renderHeaders() {
+      const box = $('header-list');
+      box.textContent = '';
+      const list = (ops && ops.headers) || [];
+      if (list.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'hint';
+        p.style.margin = '0 0 4px';
+        p.textContent = '还没有自定义响应头。';
+        box.append(p);
+        return;
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'rule-list';
+      list.forEach((h, idx) => {
+        const row = document.createElement('div');
+        row.className = 'rule-item';
+
+        const main = document.createElement('div');
+        main.className = 'rule-item__main';
+        const name = document.createElement('code');
+        name.textContent = h.name;
+        const colon = document.createElement('span');
+        colon.textContent = ':';
+        const value = document.createElement('code');
+        value.textContent = h.value;
+        main.append(name, colon, value, makeBadge(h.enabled ? '启用' : '停用', h.enabled ? 'badge--current' : 'badge--muted'));
+
+        const actions = document.createElement('div');
+        actions.className = 'rule-item__actions';
+        const toggle = document.createElement('button');
+        toggle.className = 'btn btn--ghost btn--sm';
+        toggle.type = 'button';
+        toggle.textContent = h.enabled ? '停用' : '启用';
+        toggle.addEventListener('click', () => {
+          const next = (ops.headers || []).map((x, i) => (i === idx ? { ...x, enabled: !x.enabled } : x));
+          saveOps({ headers: next }, $('header-msg'));
+        });
+        const del = document.createElement('button');
+        del.className = 'btn btn--danger btn--sm';
+        del.type = 'button';
+        del.textContent = '删除';
+        del.addEventListener('click', () => {
+          if (!confirm(`确定删除响应头 ${h.name} 吗？`)) return;
+          const next = (ops.headers || []).filter((_, i) => i !== idx);
+          saveOps({ headers: next }, $('header-msg'));
+        });
+        actions.append(toggle, del);
+        row.append(main, actions);
+        wrap.append(row);
+      });
+      box.append(wrap);
+    }
+
+    function renderOps() {
+      if (!ops) return;
+      $('maint-enabled').checked = Boolean(ops.maintenance.enabled);
+      $('maint-title-input').value = ops.maintenance.title || '';
+      $('maint-message').value = ops.maintenance.message || '';
+      $('maint-allow-admin').checked = ops.maintenance.allowAdmin !== false;
+      renderRedirects();
+      renderHeaders();
+    }
+
+    async function saveOps(patch, msgEl) {
+      if (msgEl) msgEl.hidden = true;
+      try {
+        const data = await PC.api('/api/operations', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        ops = data.operations;
+        renderOps();
+        if (msgEl) PC.showMsg(msgEl, '已保存并立即生效', 'ok');
+      } catch (ex) {
+        if (msgEl) PC.showMsg(msgEl, ex.message, 'err');
+        else alert(ex.message);
+      }
+    }
+
+    async function load() {
+      const [overview, opsData, sitesData] = await Promise.all([
+        PC.api('/api/overview'), PC.api('/api/operations'), PC.api('/api/sites'),
+      ]);
+      ops = opsData.operations;
+      renderOps();
+      site = (sitesData.sites || [])[0] || null;
+      phpAvailable = Boolean(overview.php && overview.php.available);
+      renderSite();
+
+      $('account-name').textContent = overview.admin.username;
+      $('runtime-info').textContent = overview.php.available
+        ? `PHP ${overview.php.version} 可用：运行用户 ${overview.php.user || '未知'}，${overview.php.sandbox ? '低权限沙箱已启用' : '低权限沙箱未启用'}，外部网络${overview.php.network ? '允许' : '禁止'}。上传 .php 文件会自动启用 PHP，站点运行在域名根路径 /；单个站点最多保留 ${overview.maxVersions} 个版本。`
+        : `服务器未检测到 PHP，PHP 站点不可用。单个站点最多保留 ${overview.maxVersions} 个版本。`;
+    }
+
+    $('maintenance-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('maint-msg');
+      msg.hidden = true;
+      const title = $('maint-title-input').value.trim();
+      if (!title) {
+        PC.showMsg(msg, '请填写维护页标题', 'err');
+        return;
+      }
+      const btn = e.submitter || $('maintenance-form').querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        const data = await PC.api('/api/operations', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            maintenance: {
+              enabled: $('maint-enabled').checked,
+              title,
+              message: $('maint-message').value.trim(),
+              allowAdmin: $('maint-allow-admin').checked,
+            },
+          }),
+        });
+        ops = data.operations;
+        renderOps();
+        PC.showMsg(msg, '维护设置已保存并立即生效', 'ok');
+      } catch (ex) {
+        PC.showMsg(msg, ex.message, 'err');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    $('redirect-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('redirect-msg');
+      msg.hidden = true;
+      const from = $('redirect-from').value.trim();
+      const to = $('redirect-to').value.trim();
+      const status = Number($('redirect-status').value) || 302;
+      if (!from.startsWith('/') || !to) {
+        PC.showMsg(msg, '来源路径需以 / 开头，并填写目标地址', 'err');
+        return;
+      }
+      const next = (ops.redirects || []).concat([{ from, to, status, enabled: true }]);
+      try {
+        const data = await PC.api('/api/operations', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ redirects: next }),
+        });
+        ops = data.operations;
+        renderOps();
+        $('redirect-form').reset();
+        PC.showMsg(msg, '已添加重定向规则', 'ok');
+      } catch (ex) {
+        PC.showMsg(msg, ex.message, 'err');
+      }
+    });
+
+    $('header-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('header-msg');
+      msg.hidden = true;
+      const name = $('header-name').value.trim();
+      const value = $('header-value').value.trim();
+      if (!name || !value) {
+        PC.showMsg(msg, '请填写响应头名称和值', 'err');
+        return;
+      }
+      const next = (ops.headers || []).concat([{ name, value, enabled: true }]);
+      try {
+        const data = await PC.api('/api/operations', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ headers: next }),
+        });
+        ops = data.operations;
+        renderOps();
+        $('header-form').reset();
+        PC.showMsg(msg, '已添加响应头', 'ok');
+      } catch (ex) {
+        PC.showMsg(msg, ex.message, 'err');
+      }
+    });
+
+    $('password-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('password-msg');
+      msg.hidden = true;
+
+      const currentPassword = $('current-password').value;
+      const newPassword = $('new-password').value;
+      const newPassword2 = $('new-password2').value;
+
+      if (newPassword.length < 8) {
+        PC.showMsg(msg, '新密码至少需要 8 位', 'err');
+        return;
+      }
+      if (newPassword !== newPassword2) {
+        PC.showMsg(msg, '两次输入的新密码不一致', 'err');
+        return;
+      }
+
+      const btn = e.submitter || $('password-form').querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      try {
+        await PC.api('/api/account/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
+        $('password-form').reset();
+        PC.showMsg(msg, '密码已修改，其它已登录设备已被强制退出。', 'ok');
+      } catch (ex) {
+        PC.showMsg(msg, ex.message, 'err');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    load().catch((ex) => {
+      $('runtime-info').textContent = '加载失败：' + ex.message;
+    });
+  </script>
+</body>
+</html>

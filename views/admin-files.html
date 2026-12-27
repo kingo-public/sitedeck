@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文件 · public_connect</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body data-admin-base="{{ADMIN_BASE}}" data-admin-user="{{ADMIN_USER}}">
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <header class="page-head">
+        <div>
+          <h1>文件</h1>
+          <p>管理当前版本的文件：单独上传、替换或删除，改动会自动生成新版本并立即生效。</p>
+        </div>
+      </header>
+
+      <section class="section" id="empty-section" hidden>
+        <div class="panel">
+          <p class="hint" style="margin: 0">还没有站点。请先到 <a href="{{ADMIN_BASE}}/versions">版本</a> 页创建站点。</p>
+        </div>
+      </section>
+
+      <section class="section" id="files-section" hidden aria-labelledby="files-title">
+        <div class="section__head">
+          <h2 class="section__title" id="files-title">01 — 当前版本文件</h2>
+          <span id="files-info" class="section__count"></span>
+        </div>
+        <div id="file-list" class="table-wrap"></div>
+      </section>
+
+      <section class="section" id="upload-section" hidden aria-labelledby="upload-title">
+        <div class="section__head">
+          <h2 class="section__title" id="upload-title">02 — 上传 / 替换文件</h2>
+        </div>
+        <div class="panel">
+          <form id="upload-form" novalidate>
+            <div class="field">
+              <label for="upload-note">版本备注 <span class="opt">可选</span></label>
+              <input class="input" id="upload-note" maxlength="120" placeholder="例如：替换样式表">
+            </div>
+            <label class="dropzone dropzone--sm" id="upload-dropzone" for="upload-files">
+              <input id="upload-files" type="file" multiple
+                     accept=".html,.htm,.php,.css,.js,.mjs,.json,.png,.jpg,.jpeg,.gif,.svg,.webp,.ico,.avif,.txt,.md,.xml,.pdf,.woff,.woff2,.ttf,.otf,.mp3,.mp4,.webm">
+              <span class="dropzone__title">选择要上传或替换的文件</span>
+              <span class="dropzone__hint">同名文件会被覆盖；可只上传 css / js / 图片等，不需要重复上传入口文件</span>
+            </label>
+            <div id="upload-filelist" class="filelist" hidden></div>
+            <p id="upload-msg" class="alert" role="status" hidden></p>
+            <div class="form-actions">
+              <button id="upload-btn" class="btn" type="submit">上传并生效</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/_pc/assets/admin.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let site = null;
+    let files = [];
+
+    const picker = PC.setupFilePicker($('upload-files'), $('upload-dropzone'), $('upload-filelist'));
+
+    function renderFiles(info) {
+      $('files-info').textContent = `当前版本 ${info.currentVersion} · 入口 ${info.entry}`;
+      const box = $('file-list');
+      box.textContent = '';
+      if (!files || files.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = '当前版本没有文件。';
+        box.append(empty);
+        return;
+      }
+
+      const table = document.createElement('table');
+      table.className = 'table';
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      for (const label of ['文件', '大小', '操作']) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        th.textContent = label;
+        headRow.append(th);
+      }
+      thead.append(headRow);
+
+      const tbody = document.createElement('tbody');
+      for (const f of files) {
+        const tr = document.createElement('tr');
+
+        const tdPath = document.createElement('td');
+        tdPath.dataset.label = '文件';
+        const code = document.createElement('code');
+        code.textContent = f.path;
+        tdPath.append(code);
+        if (site && f.path === site.entry) {
+          tdPath.append(' ');
+          const badge = document.createElement('span');
+          badge.className = 'badge badge--current';
+          badge.textContent = '入口';
+          tdPath.append(badge);
+        }
+
+        const tdSize = document.createElement('td');
+        tdSize.className = 'cell-mono';
+        tdSize.dataset.label = '大小';
+        tdSize.textContent = PC.fmtSize(f.size);
+
+        const tdActions = document.createElement('td');
+        tdActions.dataset.label = '操作';
+        const actions = document.createElement('div');
+        actions.className = 'cell-actions';
+        const del = document.createElement('button');
+        del.className = 'btn btn--danger btn--sm';
+        del.type = 'button';
+        del.textContent = '删除';
+        del.addEventListener('click', async () => {
+          if (!confirm(`确定删除文件 ${f.path} 吗？会生成一个新版本，可随时回滚。`)) return;
+          del.disabled = true;
+          try {
+            await PC.api(`/api/sites/${encodeURIComponent(site.slug)}/files?path=${encodeURIComponent(f.path)}`, { method: 'DELETE' });
+            await load();
+          } catch (ex) {
+            alert(ex.message);
+            del.disabled = false;
+          }
+        });
+        actions.append(del);
+        tdActions.append(actions);
+
+        tr.append(tdPath, tdSize, tdActions);
+        tbody.append(tr);
+      }
+
+      table.append(thead, tbody);
+      box.append(table);
+    }
+
+    async function load() {
+      const data = await PC.api('/api/sites');
+      site = (data.sites || [])[0] || null;
+      if (!site) {
+        $('empty-section').hidden = false;
+        $('files-section').hidden = true;
+        $('upload-section').hidden = true;
+        return;
+      }
+      $('empty-section').hidden = true;
+      $('files-section').hidden = false;
+      $('upload-section').hidden = false;
+
+      const info = await PC.api(`/api/sites/${encodeURIComponent(site.slug)}/files`);
+      files = info.files || [];
+      renderFiles(info);
+    }
+
+    $('upload-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = $('upload-msg');
+      msg.hidden = true;
+      if (!site) return;
+      if (picker.files.length === 0) {
+        PC.showMsg(msg, '请先选择要上传的文件', 'err');
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append('note', $('upload-note').value.trim());
+      for (const f of picker.files) fd.append('files', f, f.name);
+
+      const btn = $('upload-btn');
+      btn.disabled = true;
+      btn.textContent = '正在上传…';
+      try {
+        const data = await PC.api(`/api/sites/${encodeURIComponent(site.slug)}/files`, { method: 'POST', body: fd });
+        picker.reset();
+        $('upload-note').value = '';
+        await load();
+        PC.showMsg(msg, `已保存并生效，当前版本：${data.site.currentVersion}`, 'ok');
+      } catch (ex) {
+        PC.showMsg(msg, '上传失败：' + ex.message, 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '上传并生效';
+      }
+    });
+
+    load().catch((ex) => {
+      $('empty-section').hidden = false;
+      const box = $('empty-section');
+      const p = document.createElement('p');
+      p.className = 'alert';
+      p.textContent = '加载失败：' + ex.message;
+      box.append(p);
+    });
+  </script>
+</body>
+</html>
