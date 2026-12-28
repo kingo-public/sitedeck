@@ -433,6 +433,73 @@ function verifyChallenge(challenge, nonce, slug) {
   return { ok: hash.startsWith('0'.repeat(difficulty)) };
 }
 
+// ---------- external human check providers ----------
+
+const HC_PROVIDERS = ['pow', 'cap', 'recaptcha', 'hcaptcha', 'turnstile'];
+const HC_PROVIDER_LABELS = {
+  pow: '内置工作量证明',
+  cap: '自建 Cap',
+  recaptcha: 'Google reCAPTCHA',
+  hcaptcha: 'hCaptcha',
+  turnstile: 'Cloudflare Turnstile',
+};
+
+async function verifyCaptchaToken(provider, token, hc, ip) {
+  const label = HC_PROVIDER_LABELS[provider] || provider;
+  const cfg = (hc && hc[provider]) || {};
+  if (!cfg.secretKey) return { ok: false, message: `未配置 ${label} Secret Key` };
+
+  const params = { secret: cfg.secretKey, response: token };
+  if (ip) params.remoteip = ip;
+  let endpoint = '';
+  if (provider === 'recaptcha') {
+    endpoint = 'https://www.google.com/recaptcha/api/siteverify';
+  } else if (provider === 'hcaptcha') {
+    endpoint = 'https://api.hcaptcha.com/siteverify';
+    if (cfg.siteKey) params.sitekey = cfg.siteKey;
+  } else if (provider === 'turnstile') {
+    endpoint = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+  } else {
+    return { ok: false, message: '不支持的验证方式' };
+  }
+
+  let data;
+  try {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(params).toString(),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    data = await resp.json();
+  } catch (err) {
+    return { ok: false, message: `${label} 服务暂时不可用：${err.message || '请求失败'}` };
+  }
+
+  if (!data || data.success !== true) {
+    const codes = Array.isArray(data && data['error-codes']) ? data['error-codes'].join(', ') : '';
+    return { ok: false, message: `${label} 验证未通过${codes ? '（' + codes + '）' : ''}` };
+  }
+
+  if (provider === 'recaptcha' && cfg.version === 'v3') {
+    const score = Number(data.score);
+    const threshold = Number(cfg.score) || 0.5;
+    if (!Number.isFinite(score)) {
+      return { ok: false, message: 'reCAPTCHA 未返回分数，请确认使用的是 v3 密钥' };
+    }
+    if (score < threshold) {
+      return {
+        ok: false,
+        message: `reCAPTCHA 分数过低（${score.toFixed(2)}，阈值 ${threshold}）`,
+        score,
+      };
+    }
+    return { ok: true, score };
+  }
+  return { ok: true };
+}
+
 function firewallDecision(req, site, subPath, opts) {
   const fw = store.getFirewall();
   if (!fw.enabled) return null;
@@ -828,35 +895,109 @@ function serveLockPage(res, site) {
   res.end(html);
 }
 
-function serveChallengePage(res, site, humanCheck) {
-  if (humanCheck && humanCheck.provider === 'cap') {
-    if (!cap) return sendErrorPage(res, 503, '人机验证不可用', 'Cap 验证组件未安装。');
-    const tpl = fs.readFileSync(path.join(VIEWS_DIR, 'cap-gate.html'), 'utf8');
-    const html = tpl
-      .split('{{TITLE}}').join(escapeHtml(site.title || site.slug))
-      .split('{{SLUG}}').join(encodeURIComponent(site.slug));
-    res.writeHead(403, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Content-Length': Buffer.byteLength(html),
-      'Cache-Control': 'no-store',
-    });
-    return res.end(html);
-  }
-
-  const difficulty = (humanCheck && humanCheck.difficulty) || 5;
-  const tpl = fs.readFileSync(path.join(VIEWS_DIR, 'challenge.html'), 'utf8');
-  const challenge = issueChallenge(site.slug, difficulty);
-  const html = tpl
-    .split('{{TITLE}}').join(escapeHtml(site.title || site.slug))
-    .split('{{SLUG}}').join(encodeURIComponent(site.slug))
-    .split('{{CHALLENGE}}').join(challenge)
-    .split('{{DIFFICULTY}}').join(String(difficulty));
-  res.writeHead(403, {
+function sendGateHtml(res, status, html) {
+  res.writeHead(status, {
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Length': Buffer.byteLength(html),
     'Cache-Control': 'no-store',
   });
   res.end(html);
+}
+
+function buildPowGate({ testMode, siteTitle, slug, humanCheck }) {
+  const tpl = fs.readFileSync(path.join(VIEWS_DIR, 'challenge.html'), 'utf8');
+  const difficulty = (humanCheck && humanCheck.difficulty) || 5;
+  const challenge = issueChallenge(slug || '__hc_test__', difficulty);
+  return tpl
+    .split('{{TITLE}}').join(escapeHtml(testMode ? '面板内试用' : (siteTitle || slug)))
+    .split('{{SLUG}}').join(encodeURIComponent(slug || ''))
+    .split('{{CHALLENGE}}').join(challenge)
+    .split('{{DIFFICULTY}}').join(String(difficulty))
+    .split('{{TEST_MODE}}').join(testMode ? '1' : '0')
+    .split('{{VERIFY_URL}}').join(testMode ? '/_pc/api/human-check/test-verify' : '/_pc/api/challenge/verify');
+}
+
+function buildCapGate({ testMode, siteTitle, slug }) {
+  const tpl = fs.readFileSync(path.join(VIEWS_DIR, 'cap-gate.html'), 'utf8');
+  return tpl
+    .split('{{TITLE}}').join(escapeHtml(testMode ? '面板内试用' : (siteTitle || slug)))
+    .split('{{SLUG}}').join(encodeURIComponent(slug || ''))
+    .split('{{TEST_MODE}}').join(testMode ? '1' : '0')
+    .split('{{VERIFY_URL}}').join(testMode ? '/_pc/api/human-check/test-verify' : '/_pc/api/challenge/verify');
+}
+
+function buildExternalGate({ provider, testMode, siteTitle, slug, humanCheck }) {
+  const cfg = (humanCheck && humanCheck[provider]) || {};
+  const siteKey = String(cfg.siteKey || '').trim();
+  if (!siteKey) return { error: '未配置 Site Key' };
+  const tpl = fs.readFileSync(path.join(VIEWS_DIR, 'hc-gate.html'), 'utf8');
+  const html = tpl
+    .split('{{TITLE}}').join(escapeHtml(testMode ? '面板内试用' : (siteTitle || slug)))
+    .split('{{SLUG}}').join(encodeURIComponent(slug || ''))
+    .split('{{PROVIDER}}').join(provider)
+    .split('{{PROVIDER_LABEL}}').join(escapeHtml(HC_PROVIDER_LABELS[provider]))
+    .split('{{SITE_KEY}}').join(escapeHtml(siteKey))
+    .split('{{RECAPTCHA_VERSION}}').join(cfg.version === 'v3' ? 'v3' : 'v2')
+    .split('{{TEST_MODE}}').join(testMode ? '1' : '0')
+    .split('{{VERIFY_URL}}').join(testMode ? '/_pc/api/human-check/test-verify' : '/_pc/api/challenge/verify');
+  return { html };
+}
+
+function serveChallengePage(res, site, humanCheck) {
+  const provider = HC_PROVIDERS.includes(humanCheck && humanCheck.provider)
+    ? humanCheck.provider
+    : 'pow';
+  if (provider === 'cap') {
+    if (!cap) return sendErrorPage(res, 503, '人机验证不可用', 'Cap 验证组件未安装。');
+    return sendGateHtml(res, 403, buildCapGate({
+      testMode: false, siteTitle: site.title || site.slug, slug: site.slug,
+    }));
+  }
+  if (provider === 'pow') {
+    return sendGateHtml(res, 403, buildPowGate({
+      testMode: false, siteTitle: site.title || site.slug, slug: site.slug, humanCheck,
+    }));
+  }
+  const built = buildExternalGate({
+    provider, testMode: false, siteTitle: site.title || site.slug, slug: site.slug, humanCheck,
+  });
+  if (built.error) {
+    return sendErrorPage(res, 503, '人机验证未配置', `${HC_PROVIDER_LABELS[provider]} ${built.error}，请在后台配置。`);
+  }
+  return sendGateHtml(res, 403, built.html);
+}
+
+function handleHcTestPage(req, res, url) {
+  const admin = store.getAdmin();
+  if (!admin) return sendJson(res, 409, { error: 'setup_required', message: '站点尚未初始化' });
+  if (!getSession(req)) {
+    res.writeHead(302, { Location: `/${encodeURIComponent(admin.username)}` });
+    return res.end();
+  }
+  const fw = store.getFirewall();
+  const requested = String(url.searchParams.get('provider') || '');
+  const provider = HC_PROVIDERS.includes(requested) ? requested : fw.humanCheck.provider;
+  if (provider === 'cap') {
+    if (!cap) return sendErrorPage(res, 503, '人机验证不可用', 'Cap 验证组件未安装。');
+    return sendGateHtml(res, 200, buildCapGate({
+      testMode: true, siteTitle: '面板内试用', slug: '__hc_test__',
+    }));
+  }
+  if (provider === 'pow') {
+    return sendGateHtml(res, 200, buildPowGate({
+      testMode: true, siteTitle: '面板内试用', slug: '__hc_test__', humanCheck: fw.humanCheck,
+    }));
+  }
+  const built = buildExternalGate({
+    provider, testMode: true, siteTitle: '面板内试用', slug: '__hc_test__', humanCheck: fw.humanCheck,
+  });
+  if (built.error) {
+    return sendErrorPage(
+      res, 503, '人机验证未配置',
+      `${HC_PROVIDER_LABELS[provider]} ${built.error}，请先在防火墙页面填写并保存 Site Key / Secret Key。`,
+    );
+  }
+  return sendGateHtml(res, 200, built.html);
 }
 
 // ---------- views ----------
@@ -1712,6 +1853,16 @@ async function handleChallengeVerify(req, res) {
     } catch {
       ok = false;
     }
+  } else if (provider === 'recaptcha' || provider === 'hcaptcha' || provider === 'turnstile') {
+    const token = String(data.token || '');
+    if (!token || token.length > 4096) {
+      return sendJson(res, 400, { error: 'invalid_challenge', message: '验证失败，请重试' });
+    }
+    const result = await verifyCaptchaToken(provider, token, store.getFirewall().humanCheck, clientIp(req));
+    if (!result.ok) {
+      return sendJson(res, 400, { error: 'invalid_challenge', message: result.message || '验证失败，请重试' });
+    }
+    ok = true;
   } else {
     ok = verifyChallenge(data.challenge, data.nonce, slug).ok;
   }
@@ -1722,6 +1873,54 @@ async function handleChallengeVerify(req, res) {
 
   issueHvCookie(req, res, slug);
   return sendJson(res, 200, { ok: true });
+}
+
+async function handleHcTestVerify(req, res) {
+  if (!requireAuth(req, res)) return;
+  if (!originAllowed(req)) return sendJson(res, 403, { error: 'bad_origin', message: '来源校验失败' });
+
+  let data;
+  try {
+    data = await readJsonBody(req, 16 * 1024);
+  } catch (err) {
+    return sendJson(res, err.status || 400, { error: err.error || 'bad_request', message: err.message });
+  }
+
+  const provider = String(data.provider || '');
+  if (!HC_PROVIDERS.includes(provider)) {
+    return sendJson(res, 400, { error: 'invalid_provider', message: '不支持的验证方式' });
+  }
+
+  let result = { ok: false };
+  if (provider === 'pow') {
+    result = verifyChallenge(data.challenge, data.nonce, '__hc_test__');
+  } else if (provider === 'cap') {
+    if (!cap) return sendJson(res, 503, { error: 'cap_unavailable', message: 'Cap 验证组件未安装' });
+    const token = String(data.token || '');
+    if (!token || token.length > 200) {
+      return sendJson(res, 400, { error: 'invalid_challenge', message: '验证失败，请重试' });
+    }
+    try {
+      const r = await cap.validateToken(token, { keepToken: false });
+      result = { ok: Boolean(r && r.success) };
+    } catch {
+      result = { ok: false };
+    }
+  } else {
+    const token = String(data.token || '');
+    if (!token || token.length > 4096) {
+      return sendJson(res, 400, { error: 'invalid_challenge', message: '验证失败，请重试' });
+    }
+    result = await verifyCaptchaToken(provider, token, store.getFirewall().humanCheck, clientIp(req));
+  }
+
+  if (!result.ok) {
+    return sendJson(res, 400, {
+      error: 'invalid_challenge',
+      message: result.message || '验证失败，请重试',
+    });
+  }
+  return sendJson(res, 200, { ok: true, provider, score: result.score });
 }
 
 async function handleCapChallenge(req, res) {
@@ -2142,6 +2341,7 @@ async function handleApi(req, res, url, pathname) {
   if (pathname === '/api/presence/heartbeat' && method === 'POST') return handleHeartbeat(req, res);
   if (pathname === '/api/broadcast/dismiss' && method === 'POST') return handleBroadcastDismiss(req, res);
   if (pathname === '/api/challenge/verify' && method === 'POST') return handleChallengeVerify(req, res);
+  if (pathname === '/api/human-check/test-verify' && method === 'POST') return handleHcTestVerify(req, res);
   if (pathname === '/api/force-refresh' && method === 'POST') return handleForceRefresh(req, res);
 
   if (pathname === '/api/overview' && method === 'GET') return handleOverview(req, res);
@@ -2234,6 +2434,9 @@ async function handle(req, res) {
   }
   if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/_pc/assets/')) {
     return serveAsset(res, pathname.slice('/_pc'.length));
+  }
+  if (method === 'GET' && pathname === '/_pc/hc-test') {
+    return handleHcTestPage(req, res, url);
   }
   if (pathname.startsWith('/_pc/api/')) {
     return handleApi(req, res, url, pathname.slice('/_pc'.length));

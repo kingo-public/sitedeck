@@ -19,7 +19,7 @@ No database, no framework: a single Node.js process, JSON files for state, vanil
   - **Broadcasts**: online visitors (IP / browser / fingerprint / live connections), publish & edit broadcasts, force-refresh all online visitors
   - **Logs**: visitor logs (IP, UA, browser fingerprint, visitor ID, block reason) and admin activity log
   - **Reports**: visit trend, 24-hour distribution, top pages, referrers, browsers / OS, block reasons, status codes; export JSON / CSV
-  - **Firewall**: IP allow/deny lists, path / UA blocking, rate limiting, human verification (built-in PoW or self-hosted Cap), PHP security
+  - **Firewall**: IP allow/deny lists, path / UA blocking, rate limiting, human verification (PoW, Cap, reCAPTCHA, hCaptcha, Turnstile) with in-panel trial, PHP security
   - **Settings**: site settings (title / entry / visibility / access password / PHP / delete site), maintenance mode, redirects, custom response headers, custom 404, admin password, runtime info
 - **Versioning**: every upload creates a version directory; up to 20 versions are kept; roll back, delete, and single-file changes also create new versions.
 - **Real-time broadcasts**: SSE push (`banner` / `modal` / `fullscreen`), closable by visitors or admin-only; create / update / disable / delete reaches online pages within 1 second.
@@ -28,7 +28,7 @@ No database, no framework: a single Node.js process, JSON files for state, vanil
 - **Site operations**: maintenance mode (503 maintenance page, admin bypass), redirects (exact paths and `*` prefix matching, 301/302/307/308), custom response headers, custom `404.html` for static sites.
 - **Visitor logs & browser fingerprinting**: IP, UA, Referer, visitor ID, Canvas hash, screen, timezone, CPU cores, WebGL renderer, etc.; heartbeat backfills the visitor ID into recent request logs.
 - **Visit reports**: daily aggregation for the last 90 days — page views / unique visitors / requests / blocked requests / hourly distribution / top lists.
-- **Human verification**: built-in SHA-256 proof-of-work (fixed difficulty 5) or self-hosted Cap (widget, WASM and pako are all served locally; no third-party CDN).
+- **Human verification**: five providers — built-in SHA-256 proof-of-work (fixed difficulty 5), self-hosted Cap (widget, WASM and pako served locally; no third-party CDN), Google reCAPTCHA (v2 checkbox / v3 score), hCaptcha and Cloudflare Turnstile. The Firewall page has a **Try it** button that opens the selected provider in an in-panel dialog and reports success/failure without issuing a visitor cookie.
 - **PHP support**: uploading `.php` automatically enables PHP; each PHP site gets an on-demand PHP built-in server behind the Node reverse proxy.
 - **PHP runtime sandbox**: unprivileged `pc-php` user (fallback `www-data`), `open_basedir`, read-only site code, private writable `runtime/`, command execution functions disabled, FFI disabled, network toggle.
 - **First-run setup**: first visit goes to `/setup` to create the admin account.
@@ -138,12 +138,33 @@ All runtime data lives in `DATA_DIR` (default `./data`, files `0600`):
 
 `data/` and `node_modules/` are ignored by `.gitignore`. Back up both `DATA_DIR` and `SITES_DIR`; restore them and restart the service.
 
+## Human Verification Providers
+
+Configure under **Firewall → Human verification**. External providers need a Site Key and Secret Key created in their console; secrets are stored in `DATA_DIR/firewall.json` (file mode `0600`) and are only returned to an authenticated admin.
+
+| Provider | Free allowance (as of 2026-12) | Notes |
+|---|---|---|
+| Built-in PoW | Free, unlimited, self-hosted | SHA-256 proof-of-work, difficulty fixed at 5, no external requests |
+| Self-hosted Cap | Free, unlimited, self-hosted (Apache-2.0) | Widget, WASM and pako served from this server |
+| Google reCAPTCHA | 10,000 assessments per calendar month per Google Cloud organization (shared across all accounts and sites); beyond that billing is required: $8 flat for 10,001–100,000/month, then $1 per 1,000 | v2 checkbox or v3 score; v3 needs a real v3 key (the official test key does not return a score) |
+| hCaptcha | Basic: free up to 10,000 requests/month; Pro $139/month ($99/month annual) with 100,000 evaluations, then $0.99 per 1,000 | Basic shows interactive challenges; passive mode is Pro-only |
+| Cloudflare Turnstile | Free: unlimited challenges, up to 20 widgets, 10 hostnames per widget | No Cloudflare CDN/proxy required |
+| Friendly Captcha | Non-commercial: 1 domain, 1,000 requests/month; free Open-Source plan: up to 50 domains, 50,000 requests/month (application) | Hosted service; self-hosted endpoint only on Enterprise |
+| ALTCHA | Open-source core (MIT) free forever, self-hosted, no usage limits; Cloud from €47/month (30-day trial) | Proof-of-work; managed plans add adaptive risk scoring |
+| MTCaptcha | Free plan up to 10,000 verifications/month; paid from $29/month | Third-party reported; check the official site for current terms |
+| Prosopo Procaptcha | Free 10,000 requests/month on one site (up to 3 domains); paid from $39/month | Client open source; provider self-hostable |
+| mCaptcha | Free, self-hosted (AGPL) | Project appears stalled (v0.1.0 in 2024, last commit Oct 2025); not recommended for new projects |
+| GeeTest | No permanent free tier; free trial available | Quote-only pricing |
+
+Official test keys are built into the hints in the Firewall page for reCAPTCHA v2, hCaptcha and Turnstile, so you can try those providers before creating your own keys.
+
 ## Security
 
 See [`SECURITY.md`](SECURITY.md). Highlights:
 
 - Admin passwords use salted scrypt hashing; session cookies are `HttpOnly` + `SameSite=Lax`, `Secure` over HTTPS
 - Login and private-site unlock are rate-limited; write requests validate `Origin`
+- **Human verification**: built-in proof-of-work, self-hosted Cap, Google reCAPTCHA, hCaptcha or Cloudflare Turnstile. Cap scripts and WASM are served locally. For external providers the visitor token is sent to that provider's siteverify API; their Site Key / Secret Key are stored in `firewall.json` (mode `0600`) and shown only to an authenticated admin
 - PHP code is not scanned on upload; the security boundary is at runtime: unprivileged user, `open_basedir`, read-only site code, private writable `runtime/`, and `exec` / `shell_exec` / `system` / `passthru` / `proc_open` / `popen` / `pcntl_exec` / `pcntl_fork` / `dl` disabled
 - PHP network access is allowed by default (`curl`, `fsockopen`, `socket`, DNS, `allow_url_fopen=1`); disable it in *Firewall → PHP security* to block those functions and set `allow_url_fopen=0`
 - Other PHP settings: `memory_limit=256M`, `max_execution_time=60`, `post_max_size=32M`, `upload_max_filesize=32M`, `max_file_uploads=20`, `allow_url_include=0`, `ffi.enable=0`, `display_errors=0`
@@ -166,6 +187,7 @@ All API endpoints live under `/_pc/api/`, static assets under `/_pc/assets/`, an
 - `GET/PUT /_pc/api/firewall`, `GET/PUT /_pc/api/operations`
 - `POST /_pc/api/account/password`, `POST /_pc/api/force-refresh`
 - Visitor endpoints: `POST /_pc/api/presence/heartbeat`, `GET /_pc/api/presence/stream` (SSE), `POST /_pc/api/broadcast/dismiss`, `POST /_pc/api/challenge/verify`
+- Admin-only trial: `GET /_pc/hc-test?provider=…` (in-panel human check page), `POST /_pc/api/human-check/test-verify` (verify without issuing a visitor cookie)
 - Self-hosted Cap: `POST /_pc/cap/challenge`, `POST /_pc/cap/redeem`; assets under `/_pc/cap/*`
 
 ## Project Structure
@@ -178,7 +200,7 @@ sitedeck/
 │   ├── auth.js            # scrypt password hashing, random tokens
 │   ├── multipart.js       # dependency-free multipart parser
 │   └── php.js             # PHP detection, sandboxed built-in server, reverse proxy
-├── views/                 # setup / login / lock / challenge / cap-gate / maintenance + 8 admin pages
+├── views/                 # setup / login / lock / challenge / cap-gate / hc-gate / maintenance + 8 admin pages
 │   └── assets/            # app.css, admin.js, client.js (visitor fingerprint / SSE / broadcast / force refresh)
 ├── deploy/
 │   ├── nginx.example.conf

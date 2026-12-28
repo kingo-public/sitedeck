@@ -86,16 +86,77 @@
           <form id="hc-form" novalidate>
             <label class="check">
               <input type="checkbox" id="fw-hc-enabled">
-              <span>启用访问前的人机验证（浏览器自动完成一段计算，通过后 24 小时内免验证）</span>
+              <span>启用访问前的人机验证（通过后 24 小时内免验证）</span>
             </label>
 
             <div class="field">
               <label for="fw-hc-provider">验证方式</label>
-              <select class="input" id="fw-hc-provider">
-                <option value="pow">内置工作量证明（强制高强度，难度 5）</option>
-                <option value="cap">自建 Cap 人机验证</option>
-              </select>
+              <div class="hc-provider-row">
+                <select class="input" id="fw-hc-provider">
+                  <option value="pow">内置工作量证明（强制高强度，难度 5）</option>
+                  <option value="cap">自建 Cap 人机验证</option>
+                  <option value="recaptcha">Google reCAPTCHA（v2 复选框 / v3 分数式）</option>
+                  <option value="hcaptcha">hCaptcha</option>
+                  <option value="turnstile">Cloudflare Turnstile</option>
+                </select>
+                <button class="btn btn--ghost" type="button" id="hc-test-btn">试用验证</button>
+              </div>
               <p class="hint" id="fw-hc-hint"></p>
+            </div>
+
+            <div class="hc-config" id="hc-cfg-recaptcha" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="hc-recaptcha-version">reCAPTCHA 版本</label>
+                  <select class="input" id="hc-recaptcha-version">
+                    <option value="v2">v2 复选框（推荐）</option>
+                    <option value="v3">v3 分数式（不可见）</option>
+                  </select>
+                </div>
+                <div class="field" id="hc-recaptcha-score-field" hidden>
+                  <label for="hc-recaptcha-score">最低分数阈值（0 - 1）</label>
+                  <input class="input" id="hc-recaptcha-score" type="number" min="0" max="1" step="0.05" value="0.5">
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="hc-recaptcha-site">Site Key</label>
+                  <input class="input" id="hc-recaptcha-site" maxlength="200" autocomplete="off" spellcheck="false" placeholder="6Lc...">
+                </div>
+                <div class="field">
+                  <label for="hc-recaptcha-secret">Secret Key</label>
+                  <input class="input" id="hc-recaptcha-secret" type="password" maxlength="200" autocomplete="off" spellcheck="false" placeholder="6Lc...">
+                </div>
+              </div>
+              <p class="hint">在 Google Cloud 控制台 → reCAPTCHA 创建站点密钥（v2 选择「复选框」，v3 选择「分数」）。免费额度：每个 Google Cloud 组织每月 10,000 次评估，超出后需启用结算（10,001–100,000 次/月 $8）。<br>Google 官方测试密钥（仅适用于 v2 复选框，始终通过）：Site Key <code>6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI</code>，Secret Key <code>6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe</code>；v3 请使用自己创建的 v3 密钥（测试密钥不返回分数）。</p>
+            </div>
+
+            <div class="hc-config" id="hc-cfg-hcaptcha" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="hc-hcaptcha-site">Site Key</label>
+                  <input class="input" id="hc-hcaptcha-site" maxlength="200" autocomplete="off" spellcheck="false" placeholder="10000000-ffff-ffff-ffff-000000000001">
+                </div>
+                <div class="field">
+                  <label for="hc-hcaptcha-secret">Secret Key</label>
+                  <input class="input" id="hc-hcaptcha-secret" type="password" maxlength="200" autocomplete="off" spellcheck="false" placeholder="ES_...">
+                </div>
+              </div>
+              <p class="hint">在 hCaptcha 控制台创建站点密钥（Add Site）。Basic 免费额度：每月 10,000 次请求；Pro $139/月（年付 $99/月）含 100,000 次评估。<br>hCaptcha 官方测试密钥（始终通过）：Site Key <code>10000000-ffff-ffff-ffff-000000000001</code>，Secret Key <code>0x0000000000000000000000000000000000000000</code>。</p>
+            </div>
+
+            <div class="hc-config" id="hc-cfg-turnstile" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="hc-turnstile-site">Site Key</label>
+                  <input class="input" id="hc-turnstile-site" maxlength="200" autocomplete="off" spellcheck="false" placeholder="0x4AAAAAAA...">
+                </div>
+                <div class="field">
+                  <label for="hc-turnstile-secret">Secret Key</label>
+                  <input class="input" id="hc-turnstile-secret" type="password" maxlength="200" autocomplete="off" spellcheck="false" placeholder="0x4AAAAAAA...">
+                </div>
+              </div>
+              <p class="hint">在 Cloudflare 控制台 → Turnstile 创建站点组件，无需把域名接入 Cloudflare。免费额度：无限次验证、最多 20 个站点组件、每个组件 10 个主机名。<br>Cloudflare 官方测试密钥（始终通过）：Site Key <code>1x00000000000000000000AA</code>，Secret Key <code>1x0000000000000000000000000000000AA</code>。</p>
             </div>
 
             <p id="fw-msg" class="alert" role="status" hidden></p>
@@ -129,7 +190,8 @@
             <li>拦截顺序：IP 黑名单 → IP 白名单 → UA 关键词 → 路径 → 频率限制 → 人机验证。</li>
             <li>被拦截的请求会以 403 / 429 记录在「日志」的访问日志里，并标记拦截原因。</li>
             <li>私有站点的访问密码与这里的防火墙相互独立，可同时启用。</li>
-            <li>人机验证作用于本站点，通过后会写入 <code>pc_hv_&lt;slug&gt;</code> Cookie，有效期 24 小时；可选内置高强度工作量证明或自建 Cap 组件。</li>
+            <li>人机验证作用于本站点，通过后会写入 <code>pc_hv_&lt;slug&gt;</code> Cookie，有效期 24 小时；可选内置高强度工作量证明、自建 Cap、Google reCAPTCHA、hCaptcha 或 Cloudflare Turnstile。</li>
+            <li>点击人机验证区域的「试用验证」可以在面板内直接体验当前选择的验证方式，成功只显示结果，不会写入访问 Cookie；外部服务使用已保存的密钥。</li>
             <li>PHP 站点上传不做代码拦截，但运行在低权限沙箱中：站点文件只读、只能访问自己站点目录与独立临时目录，命令执行函数被禁用；外部网络默认允许，可在上方关闭。</li>
             <li>修改规则后立即生效，无需重启服务。</li>
           </ul>
@@ -137,6 +199,20 @@
       </section>
     </main>
   </div>
+
+  <dialog id="hc-test-dialog" class="dialog dialog--wide" aria-labelledby="hc-test-title">
+    <form method="dialog" class="dialog__head">
+      <h2 id="hc-test-title">人机验证试用</h2>
+      <button class="icon-btn" type="submit" value="cancel" aria-label="关闭">×</button>
+    </form>
+    <div class="dialog__body">
+      <p class="hint" style="margin-top: 0">下方是当前选择的验证方式在面板内的试用页面：完成后只会显示结果，不会写入访问 Cookie。外部验证服务使用已保存的密钥，修改密钥后请先保存再试用。</p>
+      <iframe id="hc-test-frame" class="hc-test-frame" title="人机验证试用" src="about:blank"></iframe>
+      <div class="form-actions">
+        <button class="btn btn--ghost" type="button" id="hc-test-reload">重新加载</button>
+      </div>
+    </div>
+  </dialog>
 
   <script src="/_pc/assets/admin.js"></script>
   <script>
@@ -147,20 +223,56 @@
       return text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
     }
 
+    const HC_LABELS = {
+      pow: '内置工作量证明',
+      cap: '自建 Cap',
+      recaptcha: 'Google reCAPTCHA',
+      hcaptcha: 'hCaptcha',
+      turnstile: 'Cloudflare Turnstile',
+    };
+
+    const HC_HINTS = {
+      pow: '内置 SHA-256 工作量证明，难度固定为 5（最高强度，约 3-10 秒），不依赖任何外部服务。',
+      cap: '使用自建 Cap 组件：前端脚本、WASM 与回退脚本全部由本站提供，不请求外部 CDN。',
+      recaptcha: 'Google reCAPTCHA：支持 v2 复选框与 v3 分数式；免费额度 10,000 次评估/月/组织。',
+      hcaptcha: 'hCaptcha：支持复选框与图片挑战；Basic 免费额度 10,000 次请求/月。',
+      turnstile: 'Cloudflare Turnstile：免费、无限次验证，最多 20 个站点组件，无需把域名接入 Cloudflare。',
+    };
+
+    function currentProvider() {
+      return $('fw-hc-provider').value;
+    }
+
     function updateHcHint() {
       const capOption = $('fw-hc-provider').querySelector('option[value="cap"]');
       capOption.disabled = !capAvailable;
-      if (!capAvailable && $('fw-hc-provider').value === 'cap') {
+      if (!capAvailable && currentProvider() === 'cap') {
         $('fw-hc-provider').value = 'pow';
       }
-      $('fw-hc-hint').textContent = $('fw-hc-provider').value === 'cap'
-        ? (capAvailable
-          ? '使用自建 Cap 组件：前端脚本、WASM 与回退脚本全部由本站提供，不请求外部 CDN。'
-          : 'Cap 组件未安装，当前不可用。')
-        : '内置 SHA-256 工作量证明，难度固定为 5（最高强度，约 3-10 秒），不依赖任何外部服务。';
+      const p = currentProvider();
+      $('fw-hc-hint').textContent = (p === 'cap' && !capAvailable)
+        ? 'Cap 组件未安装，当前不可用。'
+        : (HC_HINTS[p] || '');
+      for (const name of ['recaptcha', 'hcaptcha', 'turnstile']) {
+        $('hc-cfg-' + name).hidden = p !== name;
+      }
+      $('hc-recaptcha-score-field').hidden = $('hc-recaptcha-version').value !== 'v3';
     }
 
     $('fw-hc-provider').addEventListener('change', updateHcHint);
+    $('hc-recaptcha-version').addEventListener('change', updateHcHint);
+
+    function openHcTest() {
+      const provider = currentProvider();
+      $('hc-test-title').textContent = '人机验证试用 · ' + (HC_LABELS[provider] || provider);
+      $('hc-test-frame').src = '/_pc/hc-test?provider=' + encodeURIComponent(provider) + '&_=' + Date.now();
+      PC.openDialog($('hc-test-dialog'));
+    }
+
+    $('hc-test-btn').addEventListener('click', openHcTest);
+    $('hc-test-reload').addEventListener('click', () => {
+      $('hc-test-frame').src = '/_pc/hc-test?provider=' + encodeURIComponent(currentProvider()) + '&_=' + Date.now();
+    });
 
     function applyFirewall(fw) {
       $('fw-enabled').checked = fw.enabled !== false;
@@ -172,7 +284,20 @@
       $('fw-rate-max').value = (fw.rateLimit && fw.rateLimit.maxPerMinute) || 120;
       const hc = fw.humanCheck || {};
       $('fw-hc-enabled').checked = Boolean(hc.enabled);
-      $('fw-hc-provider').value = hc.provider === 'cap' ? 'cap' : 'pow';
+      $('fw-hc-provider').value = ['pow', 'cap', 'recaptcha', 'hcaptcha', 'turnstile'].includes(hc.provider)
+        ? hc.provider
+        : 'pow';
+      const rc = hc.recaptcha || {};
+      $('hc-recaptcha-version').value = rc.version === 'v3' ? 'v3' : 'v2';
+      $('hc-recaptcha-site').value = rc.siteKey || '';
+      $('hc-recaptcha-secret').value = rc.secretKey || '';
+      $('hc-recaptcha-score').value = typeof rc.score === 'number' ? rc.score : 0.5;
+      const hcpt = hc.hcaptcha || {};
+      $('hc-hcaptcha-site').value = hcpt.siteKey || '';
+      $('hc-hcaptcha-secret').value = hcpt.secretKey || '';
+      const ts = hc.turnstile || {};
+      $('hc-turnstile-site').value = ts.siteKey || '';
+      $('hc-turnstile-secret').value = ts.secretKey || '';
       updateHcHint();
       $('php-allow-network').checked = Boolean(fw.php && fw.php.allowNetwork);
     }
@@ -219,10 +344,24 @@
         },
         humanCheck: {
           enabled: $('fw-hc-enabled').checked,
-          provider: $('fw-hc-provider').value,
+          provider: currentProvider(),
           mode: 'all',
           sites: [],
           difficulty: 5,
+          recaptcha: {
+            siteKey: $('hc-recaptcha-site').value.trim(),
+            secretKey: $('hc-recaptcha-secret').value.trim(),
+            version: $('hc-recaptcha-version').value === 'v3' ? 'v3' : 'v2',
+            score: Math.min(Math.max(Number($('hc-recaptcha-score').value) || 0.5, 0), 1),
+          },
+          hcaptcha: {
+            siteKey: $('hc-hcaptcha-site').value.trim(),
+            secretKey: $('hc-hcaptcha-secret').value.trim(),
+          },
+          turnstile: {
+            siteKey: $('hc-turnstile-site').value.trim(),
+            secretKey: $('hc-turnstile-secret').value.trim(),
+          },
         },
         php: {
           allowNetwork: $('php-allow-network').checked,

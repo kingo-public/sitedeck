@@ -26,9 +26,13 @@ SiteDeck is designed for **one trusted administrator** who hosts a single site.
 - **Known limitation**: `eval` is a PHP language construct and cannot be disabled by
   `disable_functions`. Code using `eval` is still contained by the low-privilege
   user, directory isolation, read-only site files and disabled command execution.
-- **Human verification**: built-in SHA-256 proof-of-work (fixed difficulty 5) or a
-  self-hosted [Cap](https://capjs.js.org/) widget. All Cap scripts and WASM files are
-  served locally; no third-party CDN is contacted.
+- **Human verification**: built-in SHA-256 proof-of-work (fixed difficulty 5),
+  self-hosted [Cap](https://capjs.js.org/), Google reCAPTCHA, hCaptcha or Cloudflare
+  Turnstile. Cap scripts and WASM files are served locally; no third-party CDN is
+  contacted. External providers receive the visitor token at their siteverify API;
+  their Site Key / Secret Key are stored in `DATA_DIR/firewall.json` (mode `0600`)
+  and are only returned to an authenticated admin. The admin-only trial page
+  (`/_pc/hc-test`) verifies without issuing a visitor cookie.
 
 ## Deployment checklist
 

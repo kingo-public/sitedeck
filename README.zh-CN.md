@@ -19,7 +19,7 @@
   - **广播**：在线用户（IP / 浏览器 / 指纹 / 实时连接数）、发布与编辑广播、强制刷新所有在线用户
   - **日志**：访问日志（IP、UA、浏览器指纹、访客 ID、拦截原因）与操作日志
   - **报表**：访问趋势、24 小时分布、热门页面、来源、浏览器 / 系统、拦截原因、状态码，支持导出 JSON / CSV
-  - **防火墙**：IP 黑白名单、路径 / UA 拦截、频率限制、人机验证（内置 PoW 或自建 Cap）、PHP 安全
+  - **防火墙**：IP 黑白名单、路径 / UA 拦截、频率限制、人机验证（PoW、Cap、reCAPTCHA、hCaptcha、Turnstile，支持面板内试用）、PHP 安全
   - **设置**：站点设置（标题 / 入口 / 可见性 / 访问密码 / PHP / 删除站点）、维护模式、重定向、自定义响应头、自定义 404、管理员密码、运行环境
 - **版本管理**：每次上传生成版本目录，最多保留 20 个版本；支持回滚、删除；单文件改动也会生成新版本
 - **实时广播**：SSE 推送（`banner` / `modal` / `fullscreen`），支持「访客可自行关闭」与「仅管理员可关闭」，发布 / 修改 / 停用 / 删除后 1 秒内到达在线页面
@@ -28,7 +28,7 @@
 - **站点运维**：维护模式（503 维护页、管理员可绕过）、重定向（精确路径与 `*` 前缀匹配，301/302/307/308）、自定义响应头、静态站点自定义 `404.html`
 - **访问日志与浏览器指纹**：记录 IP、UA、Referer、访客 ID、Canvas 哈希、屏幕、时区、CPU 核心、WebGL 渲染器等；心跳回填访客 ID 到最近访问日志
 - **访问报表**：按天聚合最近 90 天，页面浏览 / 独立访客 / 请求数 / 拦截次数 / 小时分布 / Top 榜
-- **人机验证**：内置 SHA-256 工作量证明（难度固定 5）或自建 Cap（组件、WASM、pako 全部本地提供，不请求外部 CDN）
+- **人机验证**：五种方式 — 内置 SHA-256 工作量证明（难度固定 5）、自建 Cap（组件、WASM、pako 全部本地提供，不请求外部 CDN）、Google reCAPTCHA（v2 复选框 / v3 分数式）、hCaptcha、Cloudflare Turnstile。防火墙页面提供「试用验证」按钮，在面板内弹窗中直接体验当前选择的验证方式，只显示结果、不写入访问 Cookie
 - **PHP 支持**：上传 `.php` 自动启用，每个 PHP 站点按需启动独立 PHP 内置服务器并由 Node 反向代理
 - **PHP 运行时沙箱**：低权限用户 `pc-php`（回退 `www-data`）、`open_basedir`、站点代码只读、独立可写 `runtime/`、禁用命令执行函数、关闭 FFI、网络可开关
 - **首次初始化**：首次访问进入 `/setup` 设置管理员账号密码
@@ -138,12 +138,33 @@ docker compose up -d
 
 `data/` 与 `node_modules/` 已在 `.gitignore` 中排除。备份时同时备份 `DATA_DIR` 和 `SITES_DIR` 即可；恢复后重启服务。
 
+## 人机验证方式与免费额度
+
+在「防火墙 → 人机验证」中配置。外部服务需要在各自控制台创建 Site Key 与 Secret Key；密钥保存在 `DATA_DIR/firewall.json`（权限 `0600`），只返回给已登录的管理员。
+
+| 方式 | 免费额度（2026-12 查询） | 说明 |
+|---|---|---|
+| 内置工作量证明 | 免费、无限、自托管 | SHA-256 PoW，难度固定 5，不发起外部请求 |
+| 自建 Cap | 免费、无限、自托管（Apache-2.0） | 组件、WASM、pako 全部由本站提供 |
+| Google reCAPTCHA | 每个 Google Cloud 组织每自然月 10,000 次评估（所有账号与站点合并计算）；超出需启用结算：10,001–100,000 次/月 $8，之后每 1,000 次 $1 | 支持 v2 复选框或 v3 分数式；v3 需使用真实的 v3 密钥（官方测试密钥不返回分数） |
+| hCaptcha | Basic 免费 10,000 次请求/月；Pro $139/月（年付 $99/月）含 100,000 次评估，超出 $0.99/1,000 | Basic 会展示交互式挑战；无感模式仅 Pro 提供 |
+| Cloudflare Turnstile | 免费：无限次验证、最多 20 个组件、每个组件 10 个主机名 | 无需把域名接入 Cloudflare CDN/代理 |
+| Friendly Captcha | 非商业：1 个域名、1,000 次请求/月；开源项目免费计划：最多 50 个域名、50,000 次请求/月（需申请） | 托管服务；自托管端点仅 Enterprise 提供 |
+| ALTCHA | MIT 开源核心永久免费、可自托管、无用量限制；Cloud €47/月起（30 天试用） | 工作量证明；托管版提供自适应风险评分 |
+| MTCaptcha | 免费计划每月 10,000 次验证；付费 $29/月起 | 第三方来源数据，具体以官网为准 |
+| Prosopo Procaptcha | 免费 10,000 次请求/月、1 个站点（最多 3 个域名）；付费 $39/月起 | 客户端开源；服务端可自托管 |
+| mCaptcha | 免费、自托管（AGPL） | 项目基本停滞（2024 年 v0.1.0，最后提交 2025-10），不建议新项目使用 |
+| GeeTest | 无永久免费层，提供免费试用 | 仅报价制 |
+
+防火墙页面的提示中已内置 reCAPTCHA v2、hCaptcha、Turnstile 的官方测试密钥，可在创建自己的密钥前先试用。
+
 ## 安全说明
 
 详见 [`SECURITY.md`](SECURITY.md)。要点：
 
 - 管理员密码使用 scrypt 加盐哈希；会话 Cookie `HttpOnly` + `SameSite=Lax`，HTTPS 下带 `Secure`
 - 登录与私有站点解锁有频率限制；写操作校验 `Origin`
+- **人机验证**：内置工作量证明、自建 Cap、Google reCAPTCHA、hCaptcha 或 Cloudflare Turnstile。Cap 组件与 WASM 本地提供；外部验证会把访客令牌发送到对应服务的 siteverify 接口，其 Site Key / Secret Key 保存在 `firewall.json`（权限 0600），只返回给已登录管理员
 - PHP 代码不做上传拦截，安全边界在运行时：低权限用户、`open_basedir`、站点代码只读、独立可写 `runtime/`、禁用 `exec` / `shell_exec` / `system` / `passthru` / `proc_open` / `popen` / `pcntl_exec` / `pcntl_fork` / `dl` 等
 - 默认允许 PHP 访问外部网络（`curl`、`fsockopen`、`socket`、DNS，`allow_url_fopen=1`），可在「防火墙 → PHP 安全」关闭；关闭后相关函数禁用且 `allow_url_fopen=0`
 - 其它 PHP 配置：`memory_limit=256M`、`max_execution_time=60`、`post_max_size=32M`、`upload_max_filesize=32M`、`max_file_uploads=20`、`allow_url_include=0`、`ffi.enable=0`、`display_errors=0`
@@ -166,6 +187,7 @@ docker compose up -d
 - `GET/PUT /_pc/api/firewall`、`GET/PUT /_pc/api/operations`
 - `POST /_pc/api/account/password`、`POST /_pc/api/force-refresh`
 - 访客端：`POST /_pc/api/presence/heartbeat`、`GET /_pc/api/presence/stream`（SSE）、`POST /_pc/api/broadcast/dismiss`、`POST /_pc/api/challenge/verify`
+- 管理员试用：`GET /_pc/hc-test?provider=…`（面板内人机验证试用页）、`POST /_pc/api/human-check/test-verify`（只验证，不写入访问 Cookie）
 - 自建 Cap：`POST /_pc/cap/challenge`、`POST /_pc/cap/redeem`；资源 `/_pc/cap/*`
 
 ## 目录结构
@@ -178,7 +200,7 @@ sitedeck/
 │   ├── auth.js            # scrypt password hashing, random tokens
 │   ├── multipart.js       # dependency-free multipart parser
 │   └── php.js             # PHP detection, sandboxed built-in server, reverse proxy
-├── views/                 # setup / login / lock / challenge / cap-gate / maintenance + 8 admin pages
+├── views/                 # setup / login / lock / challenge / cap-gate / hc-gate / maintenance + 8 admin pages
 │   └── assets/            # app.css, admin.js, client.js (visitor fingerprint / SSE / broadcast / force refresh)
 ├── deploy/
 │   ├── nginx.example.conf

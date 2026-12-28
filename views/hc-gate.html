@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>访问验证 · SiteDeck</title>
+  <link rel="stylesheet" href="/_pc/assets/app.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <a class="brand" href="/">SiteDeck</a>
+      <span class="masthead__meta" id="meta">人机验证</span>
+    </header>
+
+    <main class="auth">
+      <section class="auth__intro">
+        <p class="eyebrow" id="eyebrow">Human check / 访问验证</p>
+        <h1 class="display" id="heading">稍等一下，<br>先确认你是人</h1>
+        <p class="lead" id="lead">这个页面启用了 {{PROVIDER_LABEL}} 人机验证。完成下方验证后会自动进入页面。</p>
+        <p class="url-preview" id="url-preview">页面&nbsp;&nbsp;<b>{{TITLE}}</b></p>
+      </section>
+
+      <section class="auth__panel">
+        <p class="hint" id="status" role="status">正在加载 {{PROVIDER_LABEL}} 验证组件…</p>
+        <div id="widget" class="hc-widget"></div>
+        <p id="success" class="alert alert--ok" role="status" hidden></p>
+        <p id="error" class="alert" role="alert" hidden></p>
+        <div class="form-actions">
+          <button id="retry" class="btn btn--ghost" type="button" hidden>再试一次</button>
+        </div>
+        <p class="hint" id="hint" style="margin-top: 14px">验证通过后会自动进入页面；24 小时内无需重复验证。</p>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const SLUG = '{{SLUG}}';
+    const PROVIDER = '{{PROVIDER}}';
+    const PROVIDER_LABEL = '{{PROVIDER_LABEL}}';
+    const SITE_KEY = '{{SITE_KEY}}';
+    const RECAPTCHA_VERSION = '{{RECAPTCHA_VERSION}}';
+    const TEST_MODE = {{TEST_MODE}};
+    const VERIFY_URL = '{{VERIFY_URL}}';
+
+    const statusEl = document.getElementById('status');
+    const errorEl = document.getElementById('error');
+    const successEl = document.getElementById('success');
+    const retryEl = document.getElementById('retry');
+    const hintEl = document.getElementById('hint');
+
+    if (TEST_MODE) {
+      document.title = '人机验证试用 · SiteDeck';
+      document.getElementById('meta').textContent = '试用验证';
+      document.getElementById('eyebrow').textContent = 'Human check / 试用验证';
+      document.getElementById('heading').textContent = '人机验证试用';
+      document.getElementById('lead').textContent = '这是面板内的试用页面。完成下方 ' + PROVIDER_LABEL + ' 验证后只会显示结果，不会写入访问 Cookie。';
+      document.getElementById('url-preview').hidden = true;
+      hintEl.textContent = '验证成功后会显示结果，可点击「再试一次」重新验证。';
+    }
+
+    function fail(message) {
+      statusEl.hidden = true;
+      successEl.hidden = true;
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+      retryEl.hidden = false;
+    }
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[data-hc-src="' + src + '"]');
+        if (existing) {
+          if (existing.dataset.loaded === '1') return resolve();
+          existing.addEventListener('load', () => resolve());
+          existing.addEventListener('error', () => reject(new Error('script load failed')));
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.defer = true;
+        s.dataset.hcSrc = src;
+        const timer = setTimeout(() => reject(new Error('timeout')), 15000);
+        s.addEventListener('load', () => {
+          clearTimeout(timer);
+          s.dataset.loaded = '1';
+          resolve();
+        });
+        s.addEventListener('error', () => {
+          clearTimeout(timer);
+          reject(new Error('script load failed'));
+        });
+        document.head.appendChild(s);
+      });
+    }
+
+    let submitting = false;
+
+    async function submit(token) {
+      if (submitting) return;
+      if (!token) {
+        fail('验证失败，请重试');
+        return;
+      }
+      submitting = true;
+      errorEl.hidden = true;
+      successEl.hidden = true;
+      statusEl.hidden = false;
+      statusEl.textContent = '验证通过，正在提交…';
+      try {
+        const payload = TEST_MODE
+          ? { provider: PROVIDER, token }
+          : { site: SLUG, provider: PROVIDER, token };
+        const res = await fetch(VERIFY_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || '验证失败，请重试');
+        if (TEST_MODE) {
+          statusEl.hidden = true;
+          let text = '验证通过，该人机验证可以正常使用。';
+          if (typeof data.score === 'number') text += '（分数 ' + data.score.toFixed(2) + '）';
+          successEl.textContent = text;
+          successEl.hidden = false;
+          retryEl.hidden = false;
+          return;
+        }
+        statusEl.textContent = '验证通过，正在进入页面…';
+        location.reload();
+      } catch (ex) {
+        fail(ex.message || '验证失败，请重试');
+      } finally {
+        submitting = false;
+      }
+    }
+
+    function onWidgetError() {
+      fail('验证组件出错，请刷新重试');
+    }
+
+    async function boot() {
+      if (!SITE_KEY) {
+        fail('尚未配置 Site Key，请在后台填写并保存。');
+        return;
+      }
+      try {
+        if (PROVIDER === 'recaptcha') {
+          const src = RECAPTCHA_VERSION === 'v3'
+            ? 'https://www.google.com/recaptcha/api.js?render=' + encodeURIComponent(SITE_KEY) + '&hl=zh-CN'
+            : 'https://www.google.com/recaptcha/api.js?render=explicit&hl=zh-CN';
+          await loadScript(src);
+          await new Promise((resolve, reject) => {
+            const started = Date.now();
+            const wait = () => {
+              if (window.grecaptcha && window.grecaptcha.ready) return resolve();
+              if (Date.now() - started > 15000) return reject(new Error('timeout'));
+              setTimeout(wait, 100);
+            };
+            wait();
+          });
+          grecaptcha.ready(() => {
+            if (RECAPTCHA_VERSION === 'v3') {
+              grecaptcha.execute(SITE_KEY, { action: 'site_access' }).then((token) => {
+                statusEl.hidden = true;
+                submit(token);
+              }).catch(() => fail('reCAPTCHA 验证失败，请刷新重试'));
+            } else {
+              statusEl.hidden = true;
+              grecaptcha.render('widget', {
+                sitekey: SITE_KEY,
+                theme: 'light',
+                callback: submit,
+                'error-callback': onWidgetError,
+                'expired-callback': () => fail('验证已过期，请重新验证'),
+              });
+            }
+          });
+        } else if (PROVIDER === 'hcaptcha') {
+          await loadScript('https://js.hcaptcha.com/1/api.js?render=explicit&hl=zh-CN');
+          statusEl.hidden = true;
+          hcaptcha.render('widget', {
+            sitekey: SITE_KEY,
+            theme: 'light',
+            callback: submit,
+            'error-callback': onWidgetError,
+            'expired-callback': () => fail('验证已过期，请重新验证'),
+          });
+        } else if (PROVIDER === 'turnstile') {
+          await loadScript('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
+          statusEl.hidden = true;
+          turnstile.render('#widget', {
+            sitekey: SITE_KEY,
+            theme: 'light',
+            language: 'zh-cn',
+            callback: submit,
+            'error-callback': onWidgetError,
+            'expired-callback': () => fail('验证已过期，请重新验证'),
+          });
+        } else {
+          fail('不支持的验证方式');
+        }
+      } catch (err) {
+        fail('无法加载 ' + PROVIDER_LABEL + ' 验证组件，请检查网络或浏览器插件后重试。');
+      }
+    }
+
+    retryEl.addEventListener('click', () => location.reload());
+    boot();
+  </script>
+</body>
+</html>
